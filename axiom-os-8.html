@@ -1,0 +1,2703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Axiom</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: #000;
+  font-family: 'Segoe UI', Roboto, sans-serif;
+  color: #fff;
+}
+
+/* ── WALLPAPER ── */
+#wp {
+  position: fixed; inset: 0; z-index: 0;
+  background: #1a1a2e;
+  background-size: cover; background-position: center;
+}
+
+/* ── BOOT ── */
+#boot {
+  position: fixed; inset: 0; z-index: 999;
+  background: #000;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 16px;
+}
+.boot-name { font-size: 32px; font-weight: 300; letter-spacing: 8px; color: #fff; }
+.boot-dot-row { display: flex; gap: 8px; margin-top: 8px; }
+.boot-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: rgba(255,255,255,.25);
+  animation: dotPulse 1.2s ease-in-out infinite;
+}
+.boot-dot:nth-child(2) { animation-delay: .2s; }
+.boot-dot:nth-child(3) { animation-delay: .4s; }
+@keyframes dotPulse { 0%,100%{background:rgba(255,255,255,.2)} 50%{background:#fff} }
+
+/* ── LOCK SCREEN ── */
+#lock {
+  position: fixed; inset: 0; z-index: 80;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: space-between;
+  padding: 80px 0 60px;
+  transition: transform .45s cubic-bezier(.4,0,.2,1), opacity .45s;
+  background: transparent;
+  overflow: hidden;
+}
+/* Lock screen wallpaper mirror */
+#lock-wp {
+  position: absolute; inset: 0; z-index: -2;
+  background: #1a1a2e;
+  background-size: cover; background-position: center;
+}
+#lock::before {
+  content: '';
+  position: absolute; inset: 0; z-index: -1;
+  background: rgba(0,0,0,.38);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+#lock.gone { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+.lock-time { font-size: 72px; font-weight: 200; letter-spacing: -1px; }
+.lock-date { font-size: 15px; color: rgba(255,255,255,.6); margin-top: 4px; }
+.lock-swipe { font-size: 12px; color: rgba(255,255,255,.4); letter-spacing: 2px; animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:.8} }
+
+/* ── HOME ── */
+#home {
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; flex-direction: column;
+  visibility: hidden;
+}
+#home.unlocked { visibility: visible; }
+
+/* Status bar */
+.sbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 20px 6px;
+  font-size: 13px; font-weight: 500;
+  position: relative; z-index: 5;
+}
+.sbar-icons { display: flex; align-items: center; gap: 5px; font-size: 14px; }
+
+/* Icon grid */
+.grid {
+  flex: 1;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  padding: 24px 8px 8px;
+  gap: 0;
+  align-content: start;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  position: relative;
+}
+
+/* Every cell is a fixed slot — empty or occupied */
+.grid-cell {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  padding: 12px 4px;
+  min-height: 88px;
+  position: relative;
+  border-radius: 10px;
+  transition: background .12s;
+}
+.grid-cell.drag-target {
+  background: rgba(255,255,255,.1);
+  outline: 1.5px dashed rgba(255,255,255,.35);
+  outline-offset: -2px;
+}
+
+.icon-wrap {
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  cursor: pointer;
+  touch-action: none;
+  width: 100%;
+}
+.icon-wrap.wiggling {
+  animation: wiggle .4s ease-in-out infinite;
+}
+/* Ghost icon that follows pointer */
+#drag-ghost {
+  position: fixed; pointer-events: none; z-index: 500;
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  opacity: 0.88;
+  transform: scale(1.12);
+  transition: none;
+  display: none;
+}
+#drag-ghost.active { display: flex; }
+
+.icon-box {
+  width: 56px; height: 56px; border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 26px;
+  transition: transform .12s;
+  position: relative; overflow: hidden;
+}
+.icon-wrap:not(.dragging):active .icon-box { transform: scale(.88); }
+.icon-box::after {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 50%;
+  background: linear-gradient(rgba(255,255,255,.12), transparent);
+  border-radius: 14px 14px 0 0;
+}
+
+.icon-label { font-size: 11px; color: #fff; font-weight: 400; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+
+/* Dock */
+.dock {
+  margin: 0 24px 20px;
+  background: rgba(255,255,255,.15);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-radius: 24px;
+  padding: 10px 16px;
+  display: flex; justify-content: space-around;
+}
+
+/* ── APP WINDOW ── */
+#windows { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+
+.win {
+  position: absolute; inset: 0;
+  background: #111;
+  display: flex; flex-direction: column;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  transform: scale(1.08);
+  transition: transform .38s cubic-bezier(.4,0,.2,1), opacity .38s cubic-bezier(.4,0,.2,1);
+  will-change: transform, opacity;
+}
+.win.open {
+  transform: scale(1);
+  opacity: 1;
+  pointer-events: all;
+}
+.win.closing {
+  transform: scale(0.92);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* High-refresh scroll: compositor-threaded, no JS on scroll path */
+.term-out, .files-body, #set-body, .grid {
+  will-change: scroll-position;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+/* Topbar */
+.topbar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px 12px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
+  background: #1a1a1a;
+  border-bottom: 1px solid rgba(255,255,255,.07);
+  flex-shrink: 0;
+  position: relative;
+}
+
+.topbar-back {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: rgba(255,255,255,.08); border: none;
+  color: #fff; font-size: 18px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.topbar-back:active { background: rgba(255,255,255,.18); }
+.topbar-title { font-size: 18px; font-weight: 500; flex: 1; }
+
+.body { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+
+/* ════════ SYSTEM APP ════════ */
+#win-system .body { background: #0e0e0e; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+.s-section { padding: 20px 16px 0; }
+.s-label { font-size: 11px; color: rgba(255,255,255,.35); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 8px; }
+.s-card { background: #1e1e1e; border-radius: 12px; overflow: hidden; margin-bottom: 4px; }
+.s-row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 13px 16px;
+  border-bottom: 1px solid rgba(255,255,255,.06);
+}
+.s-row:last-child { border-bottom: none; }
+.s-ico { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+.s-info { flex: 1; }
+.s-title { font-size: 14px; font-weight: 400; }
+.s-sub { font-size: 11px; color: rgba(255,255,255,.4); font-family: monospace; margin-top: 2px; }
+.s-val { font-size: 12px; color: rgba(255,255,255,.4); font-family: monospace; }
+
+.s-bar-bg { height: 4px; background: rgba(255,255,255,.08); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+.s-bar { height: 100%; border-radius: 2px; background: #4caf50; transition: width .5s; }
+
+.klog { font-family: monospace; font-size: 10.5px; line-height: 1.8; color: rgba(255,255,255,.35); padding: 12px; background: #0a0a0a; border-radius: 10px; max-height: 180px; overflow-y: auto; margin: 0 16px 16px; }
+.kl-ok { color: #4caf50; }
+.kl-info { color: #64b5f6; }
+.kl-err { color: #ef5350; }
+
+/* ════════ TERMINAL ════════ */
+#win-terminal .body { background: #000; }
+.term-out { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px; font-family: monospace; font-size: 12px; line-height: 1.75; }
+.term-out span { display: block; white-space: pre-wrap; word-break: break-all; }
+.t-ok  { color: #4caf50; }
+.t-err { color: #ef5350; }
+.t-info{ color: #64b5f6; }
+.t-warn{ color: #ffb74d; }
+.t-head{ color: #fff59d; }
+.t-dim { color: rgba(255,255,255,.3); }
+.t-n   { color: rgba(255,255,255,.8); }
+
+.term-chips {
+  display: flex; gap: 7px; padding: 7px 10px;
+  overflow-x: auto; scrollbar-width: none;
+  background: #0d0d0d; border-top: 1px solid rgba(255,255,255,.06);
+}
+.term-chips::-webkit-scrollbar { display: none; }
+.chip {
+  flex-shrink: 0; padding: 4px 12px;
+  background: #1e1e1e; border: 1px solid rgba(255,255,255,.1);
+  border-radius: 20px; font-family: monospace; font-size: 10px;
+  color: rgba(255,255,255,.6); cursor: pointer;
+}
+.chip:active { background: #333; }
+
+.term-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; padding-bottom: calc(env(safe-area-inset-bottom,0px) + 8px);
+  background: #0d0d0d; border-top: 1px solid rgba(255,255,255,.06);
+}
+.term-prompt { font-family: monospace; font-size: 12px; color: #4caf50; flex-shrink: 0; }
+#tinput {
+  flex: 1; background: transparent; border: none; outline: none;
+  color: #fff; font-family: monospace; font-size: 12px; caret-color: #4caf50;
+}
+#tinput::placeholder { color: rgba(255,255,255,.2); }
+.term-go {
+  width: 32px; height: 32px; border-radius: 8px;
+  background: #4caf50; border: none; color: #000;
+  font-size: 16px; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.term-go:active { background: #81c784; }
+
+/* ════════ SETTINGS ════════ */
+#win-settings .body { background: #0e0e0e; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+.set-section { padding: 20px 16px 0; }
+.set-label { font-size: 11px; color: rgba(255,255,255,.35); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 8px; }
+.set-card { background: #1e1e1e; border-radius: 12px; overflow: hidden; }
+.set-row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  cursor: pointer;
+}
+.set-row:last-child { border-bottom: none; }
+.set-ico { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+.set-name { flex: 1; font-size: 15px; font-weight: 400; }
+.set-arrow { color: rgba(255,255,255,.25); font-size: 18px; }
+.set-row:active { background: rgba(255,255,255,.04); }
+
+/* Wallpaper grid */
+.wp-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; padding: 12px 16px; }
+.wp-thumb {
+  aspect-ratio: 9/16; border-radius: 10px; cursor: pointer;
+  border: 2px solid transparent; transition: border-color .15s, transform .1s;
+  overflow: hidden;
+}
+.wp-thumb.active { border-color: #fff; }
+.wp-thumb:active { transform: scale(.95); }
+.wp-thumb-inner { width: 100%; height: 100%; background-size: cover; background-position: center; }
+
+.wp-custom-btn {
+  margin: 0 16px 8px;
+  padding: 12px;
+  background: #1e1e1e; border: 1px dashed rgba(255,255,255,.2);
+  border-radius: 10px; color: rgba(255,255,255,.5);
+  font-size: 14px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: calc(100% - 32px);
+}
+.wp-custom-btn:active { background: #282828; }
+#wp-upload { display: none; }
+
+/* Toggle */
+.tog { width: 42px; height: 24px; background: #444; border-radius: 12px; position: relative; cursor: pointer; transition: background .2s; flex-shrink: 0; }
+.tog.on { background: #4caf50; }
+.tok { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; background: #fff; border-radius: 50%; transition: left .2s cubic-bezier(.3,1.4,.6,1); }
+.tog.on .tok { left: 21px; }
+
+/* ════════ FILES ════════ */
+#win-files .body { background: #0e0e0e; display: flex; flex-direction: column; }
+.files-toolbar {
+  display: flex; align-items: center; padding: 8px 16px; gap: 10px;
+  background: #1a1a1a; border-bottom: 1px solid rgba(255,255,255,.07);
+  flex-shrink: 0;
+}
+.files-path { flex: 1; font-family: monospace; font-size: 11px; color: rgba(255,255,255,.35); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-new { padding: 6px 14px; background: rgba(255,255,255,.1); border: none; border-radius: 20px; color: #fff; font-size: 12px; cursor: pointer; flex-shrink: 0; }
+.files-new:active { background: rgba(255,255,255,.2); }
+.files-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+.ftab { display: none; } /* tabs removed */
+
+.file-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,.05);
+  cursor: pointer; active: background rgba(255,255,255,.04);
+}
+.file-row:active { background: rgba(255,255,255,.04); }
+.file-ico { font-size: 22px; flex-shrink: 0; width: 28px; text-align: center; }
+.file-info { flex: 1; min-width: 0; }
+.file-name { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-meta { font-size: 10px; color: rgba(255,255,255,.35); font-family: monospace; margin-top: 2px; }
+.file-del { padding: 5px 10px; background: rgba(239,83,80,.15); border: 1px solid rgba(239,83,80,.25); border-radius: 6px; color: #ef5350; font-size: 11px; cursor: pointer; flex-shrink: 0; }
+.file-arrow { color: rgba(255,255,255,.2); font-size: 18px; flex-shrink: 0; }
+.files-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: rgba(255,255,255,.2); font-size: 14px; padding: 40px 20px; text-align: center; }
+.files-empty-icon { font-size: 48px; margin-bottom: 8px; }
+.files-grant-btn {
+  margin-top: 16px; padding: 12px 24px;
+  background: #4caf50; color: #000; border: none;
+  border-radius: 24px; font-size: 14px; font-weight: 500; cursor: pointer;
+}
+.files-grant-btn:active { background: #81c784; }
+
+/* image/video preview in viewer */
+.fv-img { max-width: 100%; max-height: 60vh; border-radius: 8px; display: block; margin: 16px auto; }
+.fv-video { max-width: 100%; max-height: 60vh; border-radius: 8px; display: block; margin: 16px auto; }
+.fv-audio { width: calc(100% - 32px); margin: 16px; display: block; }
+.fv-hex { font-family: monospace; font-size: 10px; line-height: 1.6; padding: 16px; color: rgba(255,255,255,.5); word-break: break-all; }
+
+/* ── FILE EDITOR ── */
+#editor {
+  position: fixed; inset: 0; z-index: 200;
+  background: #111;
+  display: flex; flex-direction: column;
+  transform: translateY(100%); transition: transform .35s cubic-bezier(.4,0,.2,1);
+}
+#editor.open { transform: translateY(0); }
+.ed-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 16px; padding-top: calc(env(safe-area-inset-top,0px) + 14px);
+  background: #1a1a1a; border-bottom: 1px solid rgba(255,255,255,.07);
+}
+.ed-title { flex: 1; font-size: 16px; font-weight: 500; }
+.ed-btn { padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; }
+.ed-cancel { background: rgba(255,255,255,.08); color: rgba(255,255,255,.6); }
+.ed-save { background: #4caf50; color: #000; }
+#ed-name { background: #1a1a1a; border: none; border-bottom: 1px solid rgba(255,255,255,.1); color: #fff; padding: 12px 16px; font-family: monospace; font-size: 13px; outline: none; width: 100%; flex-shrink: 0; }
+#ed-name::placeholder { color: rgba(255,255,255,.2); }
+#ed-body { flex: 1; background: transparent; border: none; outline: none; resize: none; color: rgba(255,255,255,.85); font-family: monospace; font-size: 12px; line-height: 1.8; padding: 14px 16px; -webkit-user-select: text; user-select: text; }
+
+/* ── CUSTOMIZE PANEL (dock + colors) ── */
+#custom-panel {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 300;
+  background: #141414;
+  border-radius: 20px 20px 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 12px);
+  transform: translateY(100%);
+  transition: transform .38s cubic-bezier(.4,0,.2,1);
+  max-height: 82vh;
+  display: flex; flex-direction: column;
+}
+#custom-panel.open { transform: translateY(0); }
+#custom-panel-bg {
+  position: fixed; inset: 0; z-index: 299;
+  background: rgba(0,0,0,0);
+  transition: background .3s;
+  pointer-events: none;
+}
+#custom-panel-bg.open { background: rgba(0,0,0,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: all; }
+
+.cp-handle { width: 36px; height: 4px; background: rgba(255,255,255,.2); border-radius: 2px; margin: 10px auto 0; flex-shrink: 0; }
+.cp-tabs { display: flex; gap: 4px; padding: 10px 16px 0; flex-shrink: 0; }
+.cp-tab {
+  flex: 1; padding: 8px 4px; text-align: center;
+  font-size: 12px; font-weight: 500; border-radius: 10px;
+  cursor: pointer; color: rgba(255,255,255,.4);
+  transition: background .15s, color .15s;
+}
+.cp-tab.active { background: rgba(255,255,255,.1); color: #fff; }
+.cp-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px 20px; }
+
+/* Dock editor */
+.dock-editor { display: flex; flex-direction: column; gap: 14px; }
+.dock-label { font-size: 11px; color: rgba(255,255,255,.35); letter-spacing: 1.5px; text-transform: uppercase; }
+.dock-preview {
+  background: rgba(255,255,255,.08); backdrop-filter: blur(20px);
+  border-radius: 18px; padding: 8px 12px;
+  display: flex; justify-content: space-around; min-height: 68px;
+  align-items: center; gap: 6px; flex-wrap: wrap;
+  border: 1px dashed rgba(255,255,255,.15);
+}
+.dock-slot {
+  width: 52px; height: 52px; border-radius: 12px;
+  background: rgba(255,255,255,.05);
+  border: 1.5px dashed rgba(255,255,255,.15);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; cursor: pointer; position: relative;
+  transition: background .15s, border-color .15s;
+}
+.dock-slot.filled { background: transparent; border-color: transparent; }
+.dock-slot .slot-remove {
+  position: absolute; top: -6px; right: -6px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #ef5350; color: #fff; font-size: 11px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; display: none;
+}
+.dock-slot.filled:hover .slot-remove,
+.dock-slot.filled:active .slot-remove { display: flex; }
+.dock-apps-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.dock-app-item {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  cursor: pointer; padding: 8px 4px; border-radius: 10px;
+  transition: background .12s;
+}
+.dock-app-item:active { background: rgba(255,255,255,.07); }
+.dock-app-item .dai-box { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; position: relative; overflow: hidden; }
+.dock-app-item .dai-box::after { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 50%; background: linear-gradient(rgba(255,255,255,.1), transparent); border-radius: 12px 12px 0 0; }
+.dock-app-item .dai-label { font-size: 10px; color: rgba(255,255,255,.5); text-align: center; }
+.dock-app-item.in-dock .dai-label { color: #4caf50; }
+
+/* Dock style options */
+.dock-style-row { display: flex; gap: 8px; }
+.dock-style-btn {
+  flex: 1; padding: 9px 4px; border-radius: 10px; text-align: center;
+  font-size: 11px; cursor: pointer; border: 1.5px solid transparent;
+  background: rgba(255,255,255,.07); color: rgba(255,255,255,.5);
+  transition: all .15s;
+}
+.dock-style-btn.active { border-color: #fff; color: #fff; background: rgba(255,255,255,.12); }
+
+/* Color theme */
+.theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.theme-card {
+  border-radius: 12px; padding: 14px 10px; cursor: pointer;
+  border: 2px solid transparent; position: relative;
+  transition: border-color .15s, transform .1s;
+  overflow: hidden;
+  display: flex; flex-direction: column; gap: 6px; align-items: center;
+}
+.theme-card:active { transform: scale(.95); }
+.theme-card.active { border-color: #fff; }
+.theme-card-name { font-size: 11px; font-weight: 500; color: rgba(255,255,255,.8); text-align: center; }
+.theme-card-swatch { display: flex; gap: 4px; }
+.theme-card-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+/* Accent color row */
+.accent-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.accent-dot {
+  width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
+  border: 2px solid transparent; transition: border-color .15s, transform .1s;
+  box-shadow: 0 2px 8px rgba(0,0,0,.4);
+}
+.accent-dot:active { transform: scale(.88); }
+.accent-dot.active { border-color: #fff; transform: scale(1.1); }
+
+/* Icon badge wiggle (edit mode) */
+@keyframes wiggle { 0%,100%{transform:rotate(-1.5deg)} 50%{transform:rotate(1.5deg)} }
+.icon-wrap.wiggling { animation: wiggle .4s ease-in-out infinite; }
+
+/* ── QUICK-ACCESS CUSTOMIZE BUTTON on homescreen ── */
+#home-customize-btn {
+  position: fixed; top: 50px; right: 14px; z-index: 20;
+  width: 32px; height: 32px; border-radius: 50%;
+  background: rgba(255,255,255,.12); backdrop-filter: blur(10px);
+  border: none; color: #fff; font-size: 16px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .15s;
+}
+#home-customize-btn:active { background: rgba(255,255,255,.25); }
+
+/* Dock shape variants */
+.dock.pill { border-radius: 40px; }
+.dock.square { border-radius: 12px; }
+.dock.floating { margin: 0 32px 24px; box-shadow: 0 8px 32px rgba(0,0,0,.5); }
+.dock.minimal { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); }
+
+/* Theme CSS variables */
+:root {
+  --accent: #4caf50;
+  --accent-dim: rgba(76,175,80,.25);
+  --icon-radius: 14px;
+}
+.tog.on { background: var(--accent); }
+.term-go { background: var(--accent); }
+.files-grant-btn { background: var(--accent); }
+.ed-save { background: var(--accent); }
+.t-ok  { color: var(--accent); }
+.set-group-label { color: var(--accent); }
+.s-bar { background: var(--accent); }
+.term-prompt { color: var(--accent); }
+.kl-ok { color: var(--accent); }
+.info-stat-val { color: var(--accent); }
+.icon-box { border-radius: var(--icon-radius) !important; }
+
+/* rounded / squircle icon shape variants */
+body.icons-round .icon-box { --icon-radius: 28px; }
+body.icons-square .icon-box { --icon-radius: 6px; }
+
+body.light-mode #wp { filter: brightness(1.8) saturate(0.3); }
+body.light-mode #home, body.light-mode .win { background: #f5f5f5; color: #111; }
+body.light-mode .topbar, body.light-mode .ed-bar { background: #e8e8e8; border-color: rgba(0,0,0,.1); }
+body.light-mode .s-card, body.light-mode .set-card { background: #fff; }
+body.light-mode #win-settings .body, body.light-mode #win-system .body, body.light-mode #win-files .body { background: #f0f0f0; }
+body.light-mode .icon-label { color: #111; text-shadow: 0 1px 2px rgba(255,255,255,.6); }
+body.light-mode .sbar { color: #111; }
+body.light-mode #lock::before { background: rgba(255,255,255,.2); }
+body.light-mode .lock-time, body.light-mode .lock-date, body.light-mode .lock-swipe { color: #111; }
+
+body.no-blur .dock,
+body.no-blur #lock::before,
+body.no-blur #drawer-bg,
+body.no-blur #drawer-sheet { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+body.no-anim *, body.no-anim *::before, body.no-anim *::after {
+  transition: none !important; animation: none !important;
+}
+
+#fps-overlay {
+  position: fixed; top: 48px; right: 10px; z-index: 999;
+  background: rgba(0,0,0,.7); color: #4caf50;
+  font-family: monospace; font-size: 11px;
+  padding: 3px 8px; border-radius: 6px;
+  pointer-events: none; display: none;
+}
+#fps-overlay.visible { display: block; }
+
+#brightness-overlay {
+  position: fixed; inset: 0; z-index: 1;
+  pointer-events: none;
+  background: rgba(0,0,0,0);
+  transition: background .5s;
+}
+
+/* ── TOAST ── */
+#toast {
+  position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%) translateY(20px);
+  background: #333; border-radius: 8px; padding: 9px 18px;
+  font-size: 13px; color: #fff; z-index: 900;
+  opacity: 0; transition: opacity .25s, transform .25s;
+  white-space: nowrap; pointer-events: none;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ── APP DRAWER ── */
+#drawer {
+  position: fixed; inset: 0; z-index: 150;
+  pointer-events: none;
+}
+#drawer.open { pointer-events: all; }
+
+#drawer-bg {
+  position: absolute; inset: 0;
+  background: rgba(0,0,0,0);
+  transition: background .3s;
+}
+#drawer.open #drawer-bg { background: rgba(0,0,0,.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+
+#drawer-sheet {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  background: #141414;
+  border-radius: 20px 20px 0 0;
+  padding-bottom: 30px;
+  transform: translateY(100%);
+  transition: transform .38s cubic-bezier(.4,0,.2,1);
+  max-height: 75vh;
+  display: flex; flex-direction: column;
+}
+#drawer.open #drawer-sheet { transform: translateY(0); }
+
+#drawer-handle {
+  width: 36px; height: 4px; background: rgba(255,255,255,.25);
+  border-radius: 2px; margin: 10px auto 0;
+  flex-shrink: 0;
+}
+#drawer-label {
+  font-size: 13px; color: rgba(255,255,255,.35);
+  letter-spacing: 1.5px; text-transform: uppercase;
+  padding: 12px 20px 8px; flex-shrink: 0;
+}
+#drawer-cards {
+  display: flex; gap: 14px;
+  overflow-x: auto; overflow-y: hidden;
+  padding: 10px 20px 16px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+#drawer-cards::-webkit-scrollbar { display: none; }
+#drawer-empty {
+  display: none; text-align: center;
+  color: rgba(255,255,255,.25); font-size: 14px;
+  padding: 30px 0;
+}
+
+.rc {
+  flex-shrink: 0;
+  width: 140px;
+  display: flex; flex-direction: column; gap: 8px;
+  position: relative;
+}
+.rc-thumb {
+  width: 140px; height: 220px;
+  background: #1e1e1e; border-radius: 14px;
+  overflow: hidden; position: relative;
+  border: 1px solid rgba(255,255,255,.08);
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 8px;
+  cursor: pointer;
+  transition: transform .15s;
+}
+.rc-thumb:active { transform: scale(.96); }
+.rc-icon { font-size: 36px; }
+.rc-name-bg { font-size: 13px; color: rgba(255,255,255,.5); }
+.rc-label { font-size: 12px; color: rgba(255,255,255,.6); text-align: center; }
+.rc-close {
+  position: absolute; top: 6px; right: 6px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: rgba(255,255,255,.15);
+  border: none; color: #fff; font-size: 13px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; z-index: 2;
+}
+.rc-close:active { background: rgba(255,255,255,.3); }
+
+.home-bar {
+  position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%);
+  width: 100px; height: 5px;
+  background: rgba(255,255,255,.25); border-radius: 2px;
+  z-index: 200; cursor: grab; touch-action: none;
+}
+.home-bar:active { cursor: grabbing; background: rgba(255,255,255,.5); }
+/* ── SETTINGS DRILL-DOWN ── */
+.set-screen { display: none; flex-direction: column; flex: 1; }
+.set-screen.active { display: flex; }
+.set-subbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 16px 10px;
+  background: #141414;
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  flex-shrink: 0;
+}
+.set-subbar-back {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: rgba(255,255,255,.07); border: none;
+  color: #fff; font-size: 18px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.set-subbar-back:active { background: rgba(255,255,255,.15); }
+.set-subbar-title { font-size: 16px; font-weight: 500; }
+.set-scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.set-group-label {
+  font-size: 11px; color: #4caf50; letter-spacing: 1.5px;
+  text-transform: uppercase; padding: 20px 16px 6px;
+}
+.set-item {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255,255,255,.05);
+  cursor: pointer; active: background rgba(255,255,255,.04);
+}
+.set-item:active { background: rgba(255,255,255,.04); }
+.set-item-ico {
+  width: 36px; height: 36px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; flex-shrink: 0;
+}
+.set-item-body { flex: 1; }
+.set-item-title { font-size: 15px; font-weight: 400; }
+.set-item-sub { font-size: 12px; color: rgba(255,255,255,.35); margin-top: 2px; }
+.set-item-right { display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,.25); font-size: 18px; }
+.set-item-val { font-size: 13px; color: rgba(255,255,255,.4); }
+.info-hero { text-align: center; padding: 28px 16px 20px; }
+.info-hero-icon { font-size: 56px; margin-bottom: 10px; }
+.info-hero-name { font-size: 24px; font-weight: 300; letter-spacing: 3px; }
+.info-hero-ver { font-size: 12px; color: rgba(255,255,255,.35); margin-top: 6px; }
+.info-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 8px; }
+.info-stat { background: #1e1e1e; border-radius: 12px; padding: 14px 12px; text-align: center; }
+.info-stat-val { font-size: 22px; font-weight: 300; color: #4caf50; font-family: monospace; }
+.info-stat-key { font-size: 10px; color: rgba(255,255,255,.35); text-transform: uppercase; letter-spacing: 1px; margin-top: 3px; }
+</style>
+</head>
+<body>
+
+<div id="wp"></div>
+<div id="fps-overlay">-- FPS</div>
+<div id="brightness-overlay"></div>
+
+<!-- Boot -->
+<div id="boot">
+  <div class="boot-name">AXIOM</div>
+  <div class="boot-dot-row">
+    <div class="boot-dot"></div>
+    <div class="boot-dot"></div>
+    <div class="boot-dot"></div>
+  </div>
+</div>
+
+<!-- Lock -->
+<div id="lock">
+  <div id="lock-wp"></div>
+  <div style="text-align:center">
+    <div class="lock-time" id="ltime">--:--</div>
+    <div class="lock-date" id="ldate"></div>
+  </div>
+  <div class="lock-swipe">SWIPE UP TO UNLOCK</div>
+</div>
+
+<!-- Home -->
+<div id="home">
+  <div class="sbar">
+    <span id="htime" style="font-weight:500">--:--</span>
+    <div class="sbar-icons">
+      <span>▲</span><span>🔋</span>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="dock" id="dock"></div>
+</div>
+
+<!-- Drag ghost for icon reordering -->
+<div id="drag-ghost">
+  <div class="icon-box" id="drag-ghost-box" style="width:56px;height:56px;font-size:26px;"></div>
+  <div class="icon-label" id="drag-ghost-label"></div>
+</div>
+
+<!-- Quick customize button -->
+<button id="home-customize-btn" onclick="open_custom_panel()" title="Customize">✦</button>
+
+<!-- Customize panel backdrop -->
+<div id="custom-panel-bg" onclick="close_custom_panel()"></div>
+
+<!-- Customize panel -->
+<div id="custom-panel">
+  <div class="cp-handle"></div>
+  <div class="cp-tabs">
+    <div class="cp-tab active" onclick="cp_tab('dock')">🗂 Dock</div>
+    <div class="cp-tab" onclick="cp_tab('colors')">🎨 Colors</div>
+    <div class="cp-tab" onclick="cp_tab('icons')">⬡ Icons</div>
+  </div>
+  <div class="cp-body" id="cp-body"></div>
+</div>
+
+<!-- Windows -->
+<div id="windows">
+
+  <!-- SYSTEM -->
+  <div class="win" id="win-system">
+    <div class="topbar">
+      <button class="topbar-back" onclick="close_win('system')">‹</button>
+      <div class="topbar-title">System</div>
+    </div>
+    <div class="body" id="sys-body"></div>
+  </div>
+
+  <!-- TERMINAL -->
+  <div class="win" id="win-terminal">
+    <div class="topbar">
+      <button class="topbar-back" onclick="close_win('terminal')">‹</button>
+      <div class="topbar-title">Terminal</div>
+    </div>
+    <div class="body">
+      <div class="term-out" id="tout"></div>
+      <div class="term-chips">
+        <div class="chip" onclick="tq('help')">help</div>
+        <div class="chip" onclick="tq('ps')">ps</div>
+        <div class="chip" onclick="tq('uname')">uname</div>
+        <div class="chip" onclick="tq('fib 12')">fib 12</div>
+        <div class="chip" onclick="tq('heapinfo')">heapinfo</div>
+        <div class="chip" onclick="tq('malloc 512')">malloc 512</div>
+        <div class="chip" onclick="tq('memmap')">memmap</div>
+        <div class="chip" onclick="tq('ls')">ls</div>
+        <div class="chip" onclick="tq('clear')">clear</div>
+      </div>
+      <div class="term-bar">
+        <span class="term-prompt">$ </span>
+        <input id="tinput" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="command...">
+        <button class="term-go" onclick="tsend()">↵</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="win" id="win-settings">
+    <div class="topbar" id="set-topbar">
+      <button class="topbar-back" onclick="settings_back()">‹</button>
+      <div class="topbar-title" id="set-topbar-title">Settings</div>
+    </div>
+    <div class="body" id="set-body" style="overflow:hidden;"></div>
+  </div>
+
+  <!-- FILES -->
+  <div class="win" id="win-files">
+    <div class="topbar">
+      <button class="topbar-back" onclick="vfs_back()">‹</button>
+      <div class="topbar-title" id="vfs-topbar-title">Files</div>
+      <button class="files-new" onclick="open_editor(null)">+ New</button>
+    </div>
+    <div class="body" style="display:flex;flex-direction:column;overflow:hidden;">
+      <div class="files-toolbar">
+        <div class="files-path" id="vfs-path-label">/</div>
+      </div>
+      <div class="files-list" id="flist"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- File editor -->
+<div id="editor">
+  <div class="ed-bar">
+    <button class="ed-btn ed-cancel" onclick="close_editor()">Cancel</button>
+    <div class="ed-title" id="ed-title">New File</div>
+    <button class="ed-btn ed-save" onclick="save_file()">Save</button>
+  </div>
+  <input id="ed-name" type="text" placeholder="filename.txt" autocomplete="off" autocorrect="off" autocapitalize="off">
+  <textarea id="ed-body" placeholder="Start typing..."></textarea>
+</div>
+
+<div id="toast"></div>
+
+<!-- App Drawer (Recents) -->
+<div id="drawer">
+  <div id="drawer-bg"></div>
+  <div id="drawer-sheet">
+    <div id="drawer-handle"></div>
+    <div id="drawer-label">Recents</div>
+    <div id="drawer-cards"></div>
+    <div id="drawer-empty">No open apps</div>
+  </div>
+</div>
+
+<div class="home-bar"></div>
+
+<script>
+// ═══════════════════════════ WASM KERNEL ═══════════════════════════
+const WASM_B64 = "AGFzbQEAAAABHgVgAAF/YAF/AX9gA39/fwBgAn9/AX9gBH9/f38BfwMODQABAgEDAAEBAQEBAAQFAwEABAfCAQ4GbWVtb3J5AgALa2VybmVsX2luaXQAAAZtYWxsb2MAAQZtZW1zZXQAAgZzdHJsZW4AAw1zcGF3bl9wcm9jZXNzAAQRZ2V0X3Byb2Nlc3NfY291bnQABQ9nZXRfcHJvY2Vzc19waWQABhFnZXRfcHJvY2Vzc19zdGF0ZQAHFGdldF9wcm9jZXNzX25hbWVfcHRyAAgDZmliAAkJd3JpdGVfc3RyAAoPZ2V0X2tlcm5lbF9uYW1lAAsHc3lzY2FsbAAMCpwFDb0BAEEAQc0AOgAAQQFB6QA6AABBAkHjADoAAEEDQfIAOgAAQQRB7wA6AABBBUHLADoAAEEGQeUAOgAAQQdB8gA6AABBCEHuADoAAEEJQeUAOgAAQQpB7AA6AABBC0EgOgAAQQxB9gA6AABBDUExOgAAQQ5BLjoAAEEPQTA6AABBEEEAOgAAQYAiQYQiNgIAQYDAAEEBNgIAQZDAAEEANgIAQZTAAEEBNgIAQZjAAEEANgIAQZzAAEEANgIAQQALHwEBf0GAIigCACEBQYAiIAEgAEEDakF8cWo2AgAgAQsoAQF/QQAhAwJAA0AgAyACTw0BIAAgA2ogAToAACADQQFqIQMMAAsLCyQBAX9BACEBAkADQCAAIAFqLQAARQ0BIAFBAWohAQwACwsgAQtbAQN/QYDAACgCACECIAJBEE8EQEF/DwtBkMAAIAJBIGxqIQMgAiEEIAMgBDYCACADQQRqQQI2AgAgA0EIaiABNgIAIANBDGogADYCAEGAwAAgAkEBajYCACAECwkAQYDAACgCAAsPAEGQwAAgAEEgbGooAgALEgBBkMAAIABBIGxqQQRqKAIACxIAQZDAACAAQSBsakEMaigCAAscACAAQQFNBEAgAA8LIABBAWsQCSAAQQJrEAlqC2MBA39BgAIhA0EAIQECQANAIAMgAWotAAAhAiACRQ0BIAFBAWohAQwACwsCQANAIAAtAAAhAiACRQ0BIAMgAWogAjoAACABQQFqIQEgAEEBaiEADAALCyADIAFqQQA6AAAgAQsEAEEAC0sAAkACQAJAAkACQAJAAkAgAEEBaw4GAAECAwQFBgsgARAKDwsQBQ8LIAEgAhAEDwsgARAJDwsgARABDwsgASACIAMQAkEADwtBfws=";
+
+let kx = null, km = null;
+let uptime = 0, ticks = 0;
+const HEAP_TOTAL = 256 * 1024, HEAP_START = 0x1104;
+const STATES = {1:'RUNNING', 2:'READY', 3:'BLOCKED', 4:'ZOMBIE'};
+let klog_lines = [], hist = [], hidx = -1;
+
+function b64(s){ const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u; }
+function rcstr(ptr){ const v=new Uint8Array(km.buffer);let s='';for(let i=ptr;v[i]&&i<ptr+256;i++)s+=String.fromCharCode(v[i]);return s; }
+function wcstr(ptr,str){ const v=new Uint8Array(km.buffer);for(let i=0;i<str.length;i++)v[ptr+i]=str.charCodeAt(i);v[ptr+str.length]=0; }
+function heap_used(){ if(!km)return 0; return new Uint32Array(km.buffer,0x1100,1)[0]-HEAP_START; }
+function delay(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+// ═══════════════════════════ INDEXEDDB ═══════════════════════════
+let db;
+function init_db(){
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open('axiom',1);
+    r.onupgradeneeded=e=>{ const d=e.target.result; if(!d.objectStoreNames.contains('store'))d.createObjectStore('store'); if(!d.objectStoreNames.contains('files'))d.createObjectStore('files',{keyPath:'name'}); };
+    r.onsuccess=e=>{db=e.target.result;res();};
+    r.onerror=()=>rej(r.error);
+  });
+}
+function db_get(st,k){return new Promise((r,j)=>{const t=db.transaction(st,'readonly'),q=t.objectStore(st).get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>j();})}
+function db_set(st,k,v){return new Promise((r,j)=>{const t=db.transaction(st,'readwrite'),q=t.objectStore(st).put(v,k);q.onsuccess=()=>r();q.onerror=()=>j();})}
+function db_all(st){return new Promise((r,j)=>{const t=db.transaction(st,'readonly'),q=t.objectStore(st).getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>j();})}
+function db_del(st,k){return new Promise((r,j)=>{const t=db.transaction(st,'readwrite'),q=t.objectStore(st).delete(k);q.onsuccess=()=>r();q.onerror=()=>j();})}
+function db_put(st,v){return new Promise((r,j)=>{const t=db.transaction(st,'readwrite'),q=t.objectStore(st).put(v);q.onsuccess=()=>r();q.onerror=()=>j();})}
+
+// ═══════════════════════════ WALLPAPER ═══════════════════════════
+const WPS = [
+  {id:'void',    bg:'#1a1a2e'},
+  {id:'aurora',  bg:'linear-gradient(160deg,#004d40,#1a237e)'},
+  {id:'dusk',    bg:'linear-gradient(160deg,#1a0533,#c62a88)'},
+  {id:'deep',    bg:'linear-gradient(180deg,#001f3f,#0074d9)'},
+  {id:'night',   bg:'linear-gradient(135deg,#0a0a0a,#1a1a1a)'},
+  {id:'forest',  bg:'linear-gradient(160deg,#0a1628,#1b5e20)'},
+];
+let cur_wp = WPS[0];
+
+async function apply_wp(wp){
+  cur_wp = wp;
+  const el = document.getElementById('wp');
+  const lock_wp = document.getElementById('lock-wp');
+  function set_bg(elem, wp){
+    if(wp.url){
+      elem.style.background = '';
+      elem.style.backgroundImage = `url(${wp.url})`;
+      elem.style.backgroundSize = 'cover';
+      elem.style.backgroundPosition = 'center';
+    } else {
+      elem.style.backgroundImage = 'none';
+      elem.style.background = wp.bg;
+      elem.style.backgroundSize = 'cover';
+      elem.style.backgroundPosition = 'center';
+    }
+  }
+  set_bg(el, wp);
+  if(lock_wp) set_bg(lock_wp, wp);
+  await db_set('store','wallpaper',wp);
+}
+
+// ═══════════════════════════ CLOCK ═══════════════════════════
+function tick_clock(){
+  const n=new Date();
+  const h=String(n.getHours()).padStart(2,'0'), m=String(n.getMinutes()).padStart(2,'0');
+  const t=h+':'+m;
+  const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  document.getElementById('ltime').textContent=t;
+  document.getElementById('htime').textContent=t;
+  document.getElementById('ldate').textContent=`${days[n.getDay()]}, ${n.getDate()} ${months[n.getMonth()]}`;
+}
+tick_clock(); setInterval(tick_clock, 15000);
+
+// ═══════════════════════════ APPS ═══════════════════════════
+const APPS = [
+  {id:'system',   label:'System',   icon:'⚙️', color:'#283593'},
+  {id:'terminal', label:'Terminal', icon:'⌨',  color:'#1b1b1b'},
+  {id:'files',    label:'Files',    icon:'📁', color:'#1b5e20'},
+  {id:'settings', label:'Settings', icon:'⚙',  color:'#212121'},
+];
+
+// Grid is COLS × ROWS cells. Each cell is null or an app id.
+const GRID_COLS = 4;
+const GRID_ROWS = 5;
+const TOTAL_CELLS = GRID_COLS * GRID_ROWS;
+
+// gridCells[i] = appId or null
+let gridCells = new Array(TOTAL_CELLS).fill(null);
+gridCells[0] = 'system';
+gridCells[1] = 'terminal';
+gridCells[2] = 'files';
+gridCells[3] = 'settings';
+
+let dockSlots = ['terminal', 'settings'];
+
+async function load_layout(){
+  const saved = await db_get('store','layout').catch(()=>null);
+  if(saved){
+    const validIds = APPS.map(a => a.id);
+    if(Array.isArray(saved.gridCells)){
+      gridCells = saved.gridCells.map(id => (id && validIds.includes(id)) ? id : null);
+      // Ensure length
+      while(gridCells.length < TOTAL_CELLS) gridCells.push(null);
+      gridCells = gridCells.slice(0, TOTAL_CELLS);
+      // Ensure all apps present somewhere
+      validIds.forEach(id => {
+        if(!gridCells.includes(id)){
+          const empty = gridCells.indexOf(null);
+          if(empty !== -1) gridCells[empty] = id;
+        }
+      });
+    }
+    if(Array.isArray(saved.dockSlots)){
+      dockSlots = saved.dockSlots.filter(id => !id || validIds.includes(id));
+    }
+  }
+}
+
+async function save_layout(){
+  await db_set('store','layout', { gridCells, dockSlots });
+}
+
+function get_app(id){ return APPS.find(a => a.id === id); }
+
+function build_home(){
+  render_grid();
+  render_dock();
+}
+
+function render_grid(){
+  const g = document.getElementById('grid');
+  g.innerHTML = '';
+  // The grid element itself is CSS grid — we put a cell div for every slot
+  for(let i = 0; i < TOTAL_CELLS; i++){
+    const cell = document.createElement('div');
+    cell.className = 'grid-cell';
+    cell.dataset.cellIdx = i;
+    const appId = gridCells[i];
+    if(appId){
+      const a = get_app(appId);
+      if(a) cell.appendChild(make_icon_el(a));
+    }
+    g.appendChild(cell);
+  }
+  setup_icon_drag();
+}
+
+function render_dock(){
+  const d = document.getElementById('dock');
+  d.innerHTML = '';
+  dockSlots.forEach(id => {
+    if(!id) return;
+    const a = get_app(id);
+    if(a) d.appendChild(make_icon(a, true));
+  });
+}
+
+function make_icon_el(a){
+  const w = document.createElement('div');
+  w.className = 'icon-wrap';
+  w.dataset.appId = a.id;
+  w.innerHTML = `<div class="icon-box" style="background:${a.color}"><span style="position:relative;z-index:1">${a.icon}</span></div><div class="icon-label">${a.label}</div>`;
+  return w;
+}
+
+function make_icon(a, small=false){
+  const w = make_icon_el(a);
+  if(small) w.querySelector('.icon-box').style.cssText += 'width:50px;height:50px;';
+  w.addEventListener('click', () => open_win(a.id));
+  return w;
+}
+
+// ═══════════════════════════ ICON DRAG & DROP ═══════════════════════════
+// Each .grid-cell is a fixed slot. Drag moves the icon from its cell to any
+// other cell (including empty ones). The grid has TOTAL_CELLS cells always.
+
+let dragState = null;
+
+function setup_icon_drag(){
+  const g = document.getElementById('grid');
+
+  g.querySelectorAll('.icon-wrap').forEach(wrap => {
+    let holdTimer = null, pdown = false, didDrag = false, sx = 0, sy = 0;
+
+    function pd(cx, cy){
+      sx = cx; sy = cy; pdown = true; didDrag = false;
+      holdTimer = setTimeout(() => {
+        if(!pdown) return;
+        didDrag = true;
+        startDrag(wrap, cx, cy);
+      }, 600); // 600ms — clearly intentional hold
+    }
+
+    function pm(cx, cy){
+      // Cancel hold if finger moves more than 12px — but only BEFORE drag starts
+      if(!dragState && (Math.abs(cx-sx) > 12 || Math.abs(cy-sy) > 12)){
+        clearTimeout(holdTimer);
+        pdown = false;
+      }
+      if(dragState) moveDrag(cx, cy);
+    }
+
+    function pu(){
+      clearTimeout(holdTimer);
+      pdown = false;
+      if(dragState) endDrag();
+    }
+
+    wrap.addEventListener('touchstart',  e => pd(e.touches[0].clientX, e.touches[0].clientY), {passive:true});
+    wrap.addEventListener('touchmove',   e => pm(e.touches[0].clientX, e.touches[0].clientY), {passive:true});
+    wrap.addEventListener('touchend',    pu, {passive:true});
+    wrap.addEventListener('touchcancel', pu, {passive:true});
+    wrap.addEventListener('mousedown',   e => { if(e.button) return; e.preventDefault(); pd(e.clientX, e.clientY); });
+    wrap.addEventListener('mousemove',   e => pm(e.clientX, e.clientY));
+    wrap.addEventListener('mouseup',     pu);
+
+    // Block click if we dragged — touchend fires before click on mobile
+    wrap.addEventListener('click', e => {
+      if(didDrag){ didDrag = false; e.preventDefault(); e.stopPropagation(); return; }
+      if(!dragState) open_win(wrap.dataset.appId);
+    });
+  });
+
+  window.addEventListener('mousemove', e => { if(dragState) moveDrag(e.clientX, e.clientY); });
+  window.addEventListener('mouseup',   () => { if(dragState) endDrag(); });
+}
+
+function startDrag(wrap, cx, cy){
+  if(dragState) return;
+  const appId = wrap.dataset.appId;
+  const app = get_app(appId);
+  if(!app) return;
+
+  const cell = wrap.closest('.grid-cell');
+  const srcCellIdx = parseInt(cell.dataset.cellIdx);
+
+  // Ghost
+  const ghost = document.getElementById('drag-ghost');
+  document.getElementById('drag-ghost-box').style.background = app.color;
+  document.getElementById('drag-ghost-box').innerHTML = `<span style="position:relative;z-index:1;font-size:26px">${app.icon}</span>`;
+  document.getElementById('drag-ghost-label').textContent = app.label;
+  ghost.classList.add('active');
+  ghost.style.left = (cx-28)+'px';
+  ghost.style.top  = (cy-56)+'px';
+
+  // Hide source, wiggle others
+  wrap.style.opacity = '0.15';
+  document.querySelectorAll('#grid .icon-wrap').forEach(w => {
+    if(w !== wrap) w.classList.add('wiggling');
+  });
+
+  dragState = { appId, srcCellIdx, lastHoverIdx: srcCellIdx };
+  if(navigator.vibrate) navigator.vibrate(25);
+}
+
+function moveDrag(cx, cy){
+  if(!dragState) return;
+
+  const ghost = document.getElementById('drag-ghost');
+  ghost.style.left = (cx-28)+'px';
+  ghost.style.top  = (cy-56)+'px';
+
+  // Find which cell the pointer is over by checking all .grid-cell rects
+  const cells = document.querySelectorAll('#grid .grid-cell');
+  let hoverIdx = dragState.lastHoverIdx;
+  for(const cell of cells){
+    const r = cell.getBoundingClientRect();
+    if(cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom){
+      hoverIdx = parseInt(cell.dataset.cellIdx);
+      break;
+    }
+  }
+
+  if(hoverIdx === dragState.lastHoverIdx) return;
+
+  // Highlight target cell
+  document.querySelectorAll('#grid .grid-cell').forEach(c => c.classList.remove('drag-target'));
+  const targetCell = document.querySelector(`#grid .grid-cell[data-cell-idx="${hoverIdx}"]`);
+  if(targetCell) targetCell.classList.add('drag-target');
+
+  dragState.lastHoverIdx = hoverIdx;
+}
+
+function endDrag(){
+  if(!dragState) return;
+  const { appId, srcCellIdx, lastHoverIdx } = dragState;
+  dragState = null;
+
+  document.getElementById('drag-ghost').classList.remove('active');
+  document.querySelectorAll('#grid .icon-wrap').forEach(w => {
+    w.classList.remove('wiggling');
+    w.style.opacity = '';
+  });
+  document.querySelectorAll('#grid .grid-cell').forEach(c => c.classList.remove('drag-target'));
+
+  if(srcCellIdx !== lastHoverIdx){
+    // Swap: if target has an app, swap; if empty, just move
+    const targetAppId = gridCells[lastHoverIdx];
+    gridCells[lastHoverIdx] = appId;
+    gridCells[srcCellIdx] = targetAppId || null;
+    save_layout();
+  }
+
+  render_grid(); // re-render with updated cells
+}
+
+
+
+// ═══════════════════════════ HOME BAR GESTURES ═══════════════════════════
+// Hold 600ms → open drawer | Quick swipe up → close current app
+(function(){
+  const SWIPE_THRESHOLD = 40;
+  const VELOCITY_THRESHOLD = 0.25;
+  const HOLD_MS = 600;
+  const bar = document.querySelector('.home-bar');
+
+  let startY = 0, startTime = 0, tracking = false, pointerDown = false, holdTimer = null, didHold = false;
+
+  function onStart(clientY){
+    startY = clientY;
+    startTime = Date.now();
+    tracking = false;
+    pointerDown = true;
+    didHold = false;
+    holdTimer = setTimeout(() => {
+      didHold = true;
+      pointerDown = false;
+      open_drawer();
+    }, HOLD_MS);
+  }
+
+  function onMove(clientY){
+    if(!pointerDown) return;
+    const dy = startY - clientY;
+    if(dy > 6){
+      tracking = true;
+      clearTimeout(holdTimer); // cancel hold if they started swiping
+    }
+  }
+
+  function onEnd(clientY){
+    clearTimeout(holdTimer);
+    if(!pointerDown || didHold){ pointerDown = false; return; }
+    pointerDown = false;
+    if(!tracking) return;
+    const dy = startY - clientY;
+    const elapsed = Math.max(Date.now() - startTime, 1);
+    const velocity = dy / elapsed;
+    if(dy > SWIPE_THRESHOLD || velocity > VELOCITY_THRESHOLD){
+      const openWin = document.querySelector('.win.open');
+      if(openWin) close_win(openWin.id.replace('win-',''));
+    }
+    tracking = false;
+  }
+
+  bar.addEventListener('touchstart', e => onStart(e.touches[0].clientY), {passive:true});
+  window.addEventListener('touchmove', e => { if(pointerDown) onMove(e.touches[0].clientY); }, {passive:true});
+  window.addEventListener('touchend', e => { if(pointerDown) onEnd(e.changedTouches[0].clientY); }, {passive:true});
+
+  bar.addEventListener('mousedown', e => { e.preventDefault(); onStart(e.clientY); });
+  window.addEventListener('mousemove', e => { if(pointerDown) onMove(e.clientY); });
+  window.addEventListener('mouseup', e => { if(pointerDown) onEnd(e.clientY); });
+})();
+
+// ═══════════════════════════ APP DRAWER ═══════════════════════════
+const openApps = new Set(); // tracks which app ids are "open"
+
+function open_win(id){
+  document.getElementById('win-'+id).classList.add('open');
+  openApps.add(id);
+  if(id==='system') render_system();
+  if(id==='settings') render_settings();
+  if(id==='files'){
+    vfs_path = [''];
+    render_files();
+  }
+  if(id==='terminal') setTimeout(()=>document.getElementById('tinput').focus(),400);
+}
+
+function close_win(id){
+  const w=document.getElementById('win-'+id);
+  w.classList.remove('open'); w.classList.add('closing');
+  setTimeout(()=>w.classList.remove('closing'),420);
+  // don't remove from openApps — it stays in recents until killed from drawer
+}
+
+function open_drawer(){
+  const drawer = document.getElementById('drawer');
+  const cards = document.getElementById('drawer-cards');
+  const empty = document.getElementById('drawer-empty');
+  cards.innerHTML = '';
+
+  const appList = APPS.filter(a => openApps.has(a.id));
+  if(appList.length === 0){
+    empty.style.display = 'block';
+    cards.style.display = 'none';
+  } else {
+    empty.style.display = 'none';
+    cards.style.display = 'flex';
+    appList.forEach(a => {
+      const card = document.createElement('div');
+      card.className = 'rc';
+      card.innerHTML = `
+        <div class="rc-thumb" onclick="resume_app('${a.id}')">
+          <button class="rc-close" onclick="kill_app(event,'${a.id}')">✕</button>
+          <div class="rc-icon">${a.icon}</div>
+          <div class="rc-name-bg">${a.label}</div>
+        </div>
+        <div class="rc-label">${a.label}</div>`;
+      // swipe up to kill
+      add_swipe_kill(card, a.id);
+      cards.appendChild(card);
+    });
+  }
+  drawer.classList.add('open');
+}
+
+function close_drawer(){
+  document.getElementById('drawer').classList.remove('open');
+}
+
+function resume_app(id){
+  close_drawer();
+  setTimeout(() => open_win(id), 180);
+}
+
+function kill_app(e, id){
+  e.stopPropagation();
+  openApps.delete(id);
+  // also visually close the window
+  const w = document.getElementById('win-'+id);
+  if(w){ w.classList.remove('open'); w.classList.add('closing'); setTimeout(()=>w.classList.remove('closing'),420); }
+  // re-render drawer
+  open_drawer();
+}
+
+function add_swipe_kill(card, id){
+  let sy = 0, dragging = false, pdown = false;
+  card.addEventListener('touchstart', e => { sy = e.touches[0].clientY; pdown = true; dragging = false; }, {passive:true});
+  card.addEventListener('mousedown', e => { sy = e.clientY; pdown = true; dragging = false; });
+
+  function move(clientY){
+    if(!pdown) return;
+    const dy = sy - clientY;
+    if(dy > 10){ dragging = true; }
+    if(dragging){
+      const pull = Math.min(dy, 260);
+      card.style.transition = 'none';
+      card.style.transform = `translateY(${-pull}px)`;
+      card.style.opacity = Math.max(0, 1 - pull/200);
+    }
+  }
+  function end(clientY){
+    if(!pdown) return; pdown = false;
+    const dy = sy - clientY;
+    card.style.transition = 'transform .25s, opacity .25s';
+    if(dragging && dy > 80){
+      card.style.transform = 'translateY(-300px)';
+      card.style.opacity = '0';
+      setTimeout(() => kill_app({stopPropagation:()=>{}}, id), 220);
+    } else {
+      card.style.transform = '';
+      card.style.opacity = '';
+    }
+    dragging = false;
+  }
+  card.addEventListener('touchmove', e => move(e.touches[0].clientY), {passive:true});
+  card.addEventListener('touchend', e => end(e.changedTouches[0].clientY), {passive:true});
+  window.addEventListener('mousemove', e => { if(pdown) move(e.clientY); });
+  window.addEventListener('mouseup', e => { if(pdown) end(e.clientY); });
+}
+
+// close drawer when tapping the backdrop
+document.getElementById('drawer-bg').addEventListener('click', close_drawer);
+
+let locked=true;
+function unlock(){ if(!locked)return; locked=false; document.getElementById('lock').classList.add('gone'); document.getElementById('home').classList.add('unlocked'); }
+document.getElementById('lock').addEventListener('click',unlock);
+
+// Swipe up on lock
+let ty0=0;
+document.getElementById('lock').addEventListener('touchstart',e=>ty0=e.touches[0].clientY,{passive:true});
+document.getElementById('lock').addEventListener('touchend',e=>{ if(ty0-e.changedTouches[0].clientY>40)unlock(); },{passive:true});
+
+// ═══════════════════════════ TOAST ═══════════════════════════
+let toastT;
+function toast(msg){
+  if(SET.dnd) return; // Do Not Disturb suppresses toasts
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+// ═══════════════════════════ SYSTEM APP ═══════════════════════════
+function render_system(){
+  const heapU=heap_used(), heapP=km?((heapU/HEAP_TOTAL)*100).toFixed(1):'0.0';
+  const pages=km?(km.buffer.byteLength/65536):0;
+  const kname=kx?rcstr(km,kx.get_kernel_name()):'—';
+  const procCount=kx?kx.get_process_count():0;
+  const SICO=['⚙️','🔧','🌐','💾','🔒','⚡','📡'];
+  const SCOL={1:'#4caf50',2:'#ffb74d',3:'#ef5350',4:'#9e9e9e'};
+
+  let procs='';
+  for(let i=0;i<procCount;i++){
+    const pid=kx.get_process_pid(i), st=kx.get_process_state(i), ptr=kx.get_process_name_ptr(i), nm=rcstr(km,ptr);
+    procs+=`<div class="s-row"><div class="s-ico" style="background:#1a1a1a">${SICO[i%SICO.length]}</div><div class="s-info"><div class="s-title">${nm}</div><div class="s-sub">PID ${pid}</div></div><div class="s-val" style="color:${SCOL[st]||'#fff'}">${STATES[st]||'UNK'}</div></div>`;
+  }
+
+  document.getElementById('sys-body').innerHTML=`
+    <div class="s-section">
+      <div class="s-label">Kernel</div>
+      <div class="s-card">
+        <div class="s-row"><div class="s-ico" style="background:#0d1b2a">🧬</div><div class="s-info"><div class="s-title">Identity</div><div class="s-sub">${kname}</div></div></div>
+        <div class="s-row"><div class="s-ico" style="background:#0d1b2a">⏱</div><div class="s-info"><div class="s-title">Uptime</div><div class="s-sub">${uptime}s · ${ticks.toLocaleString()} ticks</div></div></div>
+        <div class="s-row"><div class="s-ico" style="background:#0d1b2a">🏗</div><div class="s-info"><div class="s-title">Architecture</div><div class="s-sub">wasm32 · ${pages} pages</div></div></div>
+      </div>
+    </div>
+    <div class="s-section">
+      <div class="s-label">Heap Memory</div>
+      <div class="s-card">
+        <div class="s-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center"><span class="s-title">Usage</span><span class="s-val">${heapU}B / ${(HEAP_TOTAL/1024).toFixed(0)}KB</span></div>
+          <div class="s-bar-bg"><div class="s-bar" style="width:${heapP}%"></div></div>
+          <div class="s-sub">${heapP}% used</div>
+        </div>
+      </div>
+    </div>
+    <div class="s-section">
+      <div class="s-label">Processes (${procCount})</div>
+      <div class="s-card">${procs||'<div class="s-row"><div class="s-info"><div class="s-title" style="color:rgba(255,255,255,.3)">No processes</div></div></div>'}</div>
+    </div>
+    <div class="s-section" style="margin-bottom:20px">
+      <div class="s-label">Boot Log</div>
+      <div class="klog">${klog_lines.map(l=>`<div class="${l.c}">${l.t}</div>`).join('')}</div>
+    </div>
+  `;
+}
+
+// ═══════════════════════════ SETTINGS APP ═══════════════════════════
+let set_stack = []; // navigation stack
+
+function render_settings(){
+  set_stack = [];
+  set_show_root();
+}
+
+function settings_back(){
+  if(set_stack.length <= 1){
+    close_win('settings');
+    return;
+  }
+  set_stack.pop();
+  const prev = set_stack[set_stack.length - 1];
+  set_render_screen(prev.id, prev.title, false);
+}
+
+function set_nav(id, title){
+  set_stack.push({id, title});
+  set_render_screen(id, title, true);
+}
+
+function set_render_screen(id, title, forward){
+  document.getElementById('set-topbar-title').textContent = set_stack.length <= 1 ? 'Settings' : title;
+  const body = document.getElementById('set-body');
+
+  // slide animation
+  const dir = forward ? 1 : -1;
+  body.style.transition = 'none';
+  body.style.transform = `translateX(${dir * 100}%)`;
+  body.style.opacity = '0';
+  requestAnimationFrame(() => {
+    body.innerHTML = set_screens[id]();
+    body.style.transition = 'transform .28s cubic-bezier(.4,0,.2,1), opacity .28s';
+    body.style.transform = 'translateX(0)';
+    body.style.opacity = '1';
+    if(id === 'customize') build_wp_grid();
+    // Populate detected Hz once detection has run
+    const hzEl = document.getElementById('detected-hz');
+    if(hzEl) hzEl.textContent = detectedHz || '…';
+  });
+}
+
+function set_show_root(){
+  set_stack = [{id:'root', title:'Settings'}];
+  set_render_screen('root', 'Settings', false);
+}
+
+const set_screens = {
+  root: () => `
+    <div style="overflow-y:auto;height:100%;background:#0e0e0e;">
+      <div class="set-group-label">Personalization</div>
+      <div class="set-item" onclick="set_nav('customize','Customize')">
+        <div class="set-item-ico" style="background:#1a237e">🎨</div>
+        <div class="set-item-body"><div class="set-item-title">Customize</div><div class="set-item-sub">Wallpaper, display, theme</div></div>
+        <div class="set-item-right">›</div>
+      </div>
+      <div class="set-item" onclick="set_nav('notifications','Notifications')">
+        <div class="set-item-ico" style="background:#4a148c">🔔</div>
+        <div class="set-item-body"><div class="set-item-title">Notifications</div><div class="set-item-sub">Alerts, sounds, DND</div></div>
+        <div class="set-item-right">›</div>
+      </div>
+      <div class="set-group-label">System</div>
+      <div class="set-item" onclick="set_nav('storage','Storage')">
+        <div class="set-item-ico" style="background:#1b5e20">💾</div>
+        <div class="set-item-body"><div class="set-item-title">Storage</div><div class="set-item-sub">Files, memory, data</div></div>
+        <div class="set-item-right">›</div>
+      </div>
+      <div class="set-item" onclick="set_nav('developer','Developer')">
+        <div class="set-item-ico" style="background:#0d1b2a">🛠</div>
+        <div class="set-item-body"><div class="set-item-title">Developer</div><div class="set-item-sub">Kernel shell, diagnostics</div></div>
+        <div class="set-item-right">›</div>
+      </div>
+      <div class="set-group-label">About</div>
+      <div class="set-item" onclick="set_nav('info','About Axiom')">
+        <div class="set-item-ico" style="background:#1a1a1a">ℹ️</div>
+        <div class="set-item-body"><div class="set-item-title">About Axiom</div><div class="set-item-sub">Version, kernel, runtime info</div></div>
+        <div class="set-item-right">›</div>
+      </div>
+    </div>`,
+
+  customize: () => `
+    <div style="overflow-y:auto;height:100%;background:#0e0e0e;">
+      <div class="set-group-label">Wallpaper</div>
+      <div class="set-item" onclick="set_nav('wallpaper','Wallpaper')">
+        <div class="set-item-ico" style="background:#1a237e">🖼</div>
+        <div class="set-item-body"><div class="set-item-title">Choose Wallpaper</div><div class="set-item-sub">Presets or custom photo</div></div>
+        <div class="set-item-right">›</div>
+      </div>
+      <div class="set-group-label">Display</div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🌙</div>
+        <div class="set-item-body"><div class="set-item-title">Dark Mode</div><div class="set-item-sub">${SET.darkMode ? 'On' : 'Light mode active'}</div></div>
+        <div class="tog ${SET.darkMode?'on':''}" onclick="set_toggle('darkMode').then(()=>set_nav('customize','Customize'))"><div class="tok"></div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">✨</div>
+        <div class="set-item-body"><div class="set-item-title">Blur Effects</div><div class="set-item-sub">${SET.blurEffects ? 'Enabled' : 'Disabled — saves GPU'}</div></div>
+        <div class="tog ${SET.blurEffects?'on':''}" onclick="set_toggle('blurEffects').then(()=>set_nav('customize','Customize'))"><div class="tok"></div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🎞</div>
+        <div class="set-item-body"><div class="set-item-title">Animations</div><div class="set-item-sub">${SET.animations ? 'Enabled' : 'Disabled — instant transitions'}</div></div>
+        <div class="tog ${SET.animations?'on':''}" onclick="set_toggle('animations').then(()=>set_nav('customize','Customize'))"><div class="tok"></div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🔆</div>
+        <div class="set-item-body"><div class="set-item-title">Auto Brightness</div><div class="set-item-sub">${SET.autoBrightness ? 'Adjusts by time of day' : 'Off'}</div></div>
+        <div class="tog ${SET.autoBrightness?'on':''}" onclick="set_toggle('autoBrightness').then(()=>set_nav('customize','Customize'))"><div class="tok"></div></div>
+      </div>
+      <div class="set-item" style="flex-direction:column;align-items:stretch;gap:10px;cursor:default">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div class="set-item-ico" style="background:#1a1a1a">⚡</div>
+          <div class="set-item-body">
+            <div class="set-item-title">Refresh Rate</div>
+            <div class="set-item-sub">Detected: <b id="detected-hz">…</b>Hz &nbsp;·&nbsp; Active: <b>${SET.refreshRate === 'auto' ? 'Auto' : SET.refreshRate + 'Hz'}</b></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;padding-left:52px">
+          ${['auto','60','90','120','144'].map(v => `
+            <div onclick="set_refresh_rate('${v}')" style="
+              padding:6px 12px;border-radius:20px;font-size:12px;font-weight:500;cursor:pointer;
+              background:${SET.refreshRate===v ? 'var(--accent)' : 'rgba(255,255,255,.1)'};
+              color:${SET.refreshRate===v ? '#000' : 'rgba(255,255,255,.7)'};
+              border:1.5px solid ${SET.refreshRate===v ? 'transparent' : 'rgba(255,255,255,.12)'};
+              transition:all .15s;
+            ">${v === 'auto' ? '🔄 Auto' : v + 'Hz'}</div>
+          `).join('')}
+        </div>
+        <div style="padding-left:52px;font-size:11px;color:rgba(255,255,255,.3);line-height:1.5">
+          Auto unlocks full display rate. Set manually if scrolling caps at 60.
+        </div>
+      </div>
+    </div>`,
+
+  wallpaper: () => `
+    <div style="overflow-y:auto;height:100%;background:#0e0e0e;padding-bottom:20px;">
+      <div class="wp-grid" id="wp-grid"></div>
+      <label class="wp-custom-btn" for="wp-upload">📷 Use photo from device</label>
+      <input type="file" id="wp-upload" accept="image/*" onchange="handle_wp_upload(event)">
+    </div>`,
+
+  notifications: () => `
+    <div style="overflow-y:auto;height:100%;background:#0e0e0e;">
+      <div class="set-group-label">General</div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#4a148c">🔔</div>
+        <div class="set-item-body"><div class="set-item-title">Allow Notifications</div><div class="set-item-sub">${SET.notifications ? 'Enabled' : 'All suppressed'}</div></div>
+        <div class="tog ${SET.notifications?'on':''}" onclick="set_toggle('notifications').then(()=>set_nav('notifications','Notifications'))"><div class="tok"></div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🔕</div>
+        <div class="set-item-body"><div class="set-item-title">Do Not Disturb</div><div class="set-item-sub">${SET.dnd ? 'Active — toasts silenced' : 'Silence all alerts'}</div></div>
+        <div class="tog ${SET.dnd?'on':''}" onclick="set_toggle('dnd').then(()=>set_nav('notifications','Notifications'))"><div class="tok"></div></div>
+      </div>
+      <div class="set-group-label">Sound & Vibration</div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🔊</div>
+        <div class="set-item-body"><div class="set-item-title">Sound</div><div class="set-item-sub">${SET.sound ? 'Plays a tone on enable' : 'Muted'}</div></div>
+        <div class="tog ${SET.sound?'on':''}" onclick="set_toggle('sound').then(()=>set_nav('notifications','Notifications'))"><div class="tok"></div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">📳</div>
+        <div class="set-item-body"><div class="set-item-title">Vibration</div><div class="set-item-sub">${SET.vibration ? 'Vibrates on enable' : 'Off'}</div></div>
+        <div class="tog ${SET.vibration?'on':''}" onclick="set_toggle('vibration').then(()=>set_nav('notifications','Notifications'))"><div class="tok"></div></div>
+      </div>
+      <div class="set-group-label">Lock Screen</div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🔒</div>
+        <div class="set-item-body"><div class="set-item-title">Show on Lock Screen</div><div class="set-item-sub">${SET.showOnLock ? 'Visible on lock' : 'Hidden'}</div></div>
+        <div class="tog ${SET.showOnLock?'on':''}" onclick="set_toggle('showOnLock').then(()=>set_nav('notifications','Notifications'))"><div class="tok"></div></div>
+      </div>
+    </div>`,
+
+  storage: () => {
+    const heapU = heap_used(), heapP = km ? ((heapU/HEAP_TOTAL)*100).toFixed(1) : '0.0';
+    const pages = km ? (km.buffer.byteLength/65536) : 0;
+    return `
+    <div style="overflow-y:auto;height:100%;background:#0e0e0e;">
+      <div class="set-group-label">Memory</div>
+      <div class="set-item" style="cursor:default;flex-direction:column;align-items:stretch;gap:10px;">
+        <div style="display:flex;justify-content:space-between;">
+          <span style="font-size:14px;">Heap Usage</span>
+          <span style="font-size:12px;color:rgba(255,255,255,.4);font-family:monospace">${heapU}B / ${(HEAP_TOTAL/1024).toFixed(0)}KB</span>
+        </div>
+        <div class="s-bar-bg"><div class="s-bar" style="width:${heapP}%"></div></div>
+        <div style="font-size:11px;color:rgba(255,255,255,.3);font-family:monospace">${heapP}% used · ${pages} WASM pages · base 0x${HEAP_START.toString(16)}</div>
+      </div>
+      <div class="set-group-label">Files</div>
+      <div class="set-item" onclick="open_win('files');close_win('settings')">
+        <div class="set-item-ico" style="background:#1b5e20">📁</div>
+        <div class="set-item-body"><div class="set-item-title">Browse Files</div><div class="set-item-sub">/storage/axiom</div></div>
+        <div class="set-item-right">›</div>
+      </div>
+      <div class="set-group-label">Danger Zone</div>
+      <div class="set-item" onclick="clear_data()">
+        <div class="set-item-ico" style="background:#3e0000">🗑</div>
+        <div class="set-item-body"><div class="set-item-title" style="color:#ef5350">Clear All Data</div><div class="set-item-sub">Wipes files and settings</div></div>
+        <div class="set-item-right" style="color:#ef5350">›</div>
+      </div>
+      <div class="set-item" onclick="if(confirm('Reboot Axiom?'))location.reload()">
+        <div class="set-item-ico" style="background:#1a1a1a">🔄</div>
+        <div class="set-item-body"><div class="set-item-title" style="color:#ffb74d">Reboot System</div></div>
+        <div class="set-item-right" style="color:#ffb74d">›</div>
+      </div>
+    </div>`;
+  },
+
+  developer: () => `
+    <div style="overflow-y:auto;height:100%;background:#0e0e0e;">
+      <div class="set-group-label">Tools</div>
+      <div class="set-item" onclick="open_win('terminal');close_win('settings')">
+        <div class="set-item-ico" style="background:#1b1b1b">⌨</div>
+        <div class="set-item-body"><div class="set-item-title">Kernel Shell</div><div class="set-item-sub">WASM terminal · wasm32</div></div>
+        <div class="set-item-right">›</div>
+      </div>
+      <div class="set-item" onclick="open_win('system');close_win('settings')">
+        <div class="set-item-ico" style="background:#283593">⚙️</div>
+        <div class="set-item-body"><div class="set-item-title">System Monitor</div><div class="set-item-sub">Processes, heap, boot log</div></div>
+        <div class="set-item-right">›</div>
+      </div>
+      <div class="set-group-label">Options</div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🪲</div>
+        <div class="set-item-body"><div class="set-item-title">Debug Logging</div><div class="set-item-sub">${SET.debugLogging ? 'Logging to console' : 'Off'}</div></div>
+        <div class="tog ${SET.debugLogging?'on':''}" onclick="set_toggle('debugLogging').then(()=>set_nav('developer','Developer'))"><div class="tok"></div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">⚡</div>
+        <div class="set-item-body"><div class="set-item-title">Performance Mode</div><div class="set-item-sub">${SET.perfMode ? '5× tick rate active' : 'Higher tick rate'}</div></div>
+        <div class="tog ${SET.perfMode?'on':''}" onclick="set_toggle('perfMode').then(()=>set_nav('developer','Developer'))"><div class="tok"></div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">📡</div>
+        <div class="set-item-body"><div class="set-item-title">Show FPS Overlay</div><div class="set-item-sub">${SET.fpsOverlay ? 'Visible top-right' : 'Hidden'}</div></div>
+        <div class="tog ${SET.fpsOverlay?'on':''}" onclick="set_toggle('fpsOverlay').then(()=>set_nav('developer','Developer'))"><div class="tok"></div></div>
+      </div>
+    </div>`,
+
+  info: () => {
+    const now = new Date();
+    const pages = km ? (km.buffer.byteLength/65536) : 0;
+    const kname = kx ? rcstr(km, kx.get_kernel_name()) : '—';
+    const procCount = kx ? kx.get_process_count() : 0;
+    return `
+    <div style="overflow-y:auto;height:100%;background:#0e0e0e;padding-bottom:24px;">
+      <div class="info-hero">
+        <div class="info-hero-icon">⬡</div>
+        <div class="info-hero-name">AXIOM OS</div>
+        <div class="info-hero-ver">Version 1.0.0 · WASM Kernel · Build 2025</div>
+      </div>
+      <div class="info-stat-grid">
+        <div class="info-stat"><div class="info-stat-val">${uptime}s</div><div class="info-stat-key">Uptime</div></div>
+        <div class="info-stat"><div class="info-stat-val">${procCount}</div><div class="info-stat-key">Processes</div></div>
+        <div class="info-stat"><div class="info-stat-val">${ticks.toLocaleString()}</div><div class="info-stat-key">Ticks</div></div>
+        <div class="info-stat"><div class="info-stat-val">${pages}</div><div class="info-stat-key">WASM Pages</div></div>
+      </div>
+      <div class="set-group-label">Kernel</div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#0d1b2a">🧬</div>
+        <div class="set-item-body"><div class="set-item-title">Identity</div><div class="set-item-sub">${kname}</div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#0d1b2a">🏗</div>
+        <div class="set-item-body"><div class="set-item-title">Architecture</div><div class="set-item-sub">wasm32 · WASI-minimal</div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#0d1b2a">📦</div>
+        <div class="set-item-body"><div class="set-item-title">Exports</div><div class="set-item-sub">13 kernel exports</div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#0d1b2a">💾</div>
+        <div class="set-item-body"><div class="set-item-title">Heap</div><div class="set-item-sub">${(HEAP_TOTAL/1024).toFixed(0)} KB total · base 0x${HEAP_START.toString(16)}</div></div>
+      </div>
+      <div class="set-group-label">Runtime</div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🌐</div>
+        <div class="set-item-body"><div class="set-item-title">Platform</div><div class="set-item-sub">${navigator.platform || 'Browser'}</div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🖥</div>
+        <div class="set-item-body"><div class="set-item-title">Viewport</div><div class="set-item-sub">${window.innerWidth}×${window.innerHeight} px</div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🕐</div>
+        <div class="set-item-body"><div class="set-item-title">System Time</div><div class="set-item-sub">${now.toLocaleString()}</div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🔤</div>
+        <div class="set-item-body"><div class="set-item-title">Language</div><div class="set-item-sub">${navigator.language}</div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🧵</div>
+        <div class="set-item-body"><div class="set-item-title">CPU Cores</div><div class="set-item-sub">${navigator.hardwareConcurrency || '?'} logical cores</div></div>
+      </div>
+      <div class="set-item" style="cursor:default">
+        <div class="set-item-ico" style="background:#1a1a1a">🗄</div>
+        <div class="set-item-body"><div class="set-item-title">Database</div><div class="set-item-sub">IndexedDB · axiom v1 · stores: store, files</div></div>
+      </div>
+    </div>`;
+  }
+};
+
+function switch_set_tab(tab){ set_nav(tab, tab); }
+
+function toggle_wp_picker(){
+  const p=document.getElementById('wp-picker');
+  p.style.display = p.style.display==='none' ? 'block' : 'none';
+}
+
+function build_wp_grid(){
+  const g=document.getElementById('wp-grid'); if(!g) return;
+  g.innerHTML='';
+  WPS.forEach(wp=>{
+    const d=document.createElement('div'); d.className='wp-thumb'+(cur_wp.id===wp.id?' active':'');
+    d.innerHTML=`<div class="wp-thumb-inner" style="background:${wp.bg}"></div>`;
+    d.addEventListener('click',async()=>{ await apply_wp(wp); build_wp_grid(); toast('Wallpaper applied'); });
+    g.appendChild(d);
+  });
+}
+
+async function handle_wp_upload(e){
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=async ev=>{ const wp={id:'custom',url:ev.target.result,bg:''}; await apply_wp(wp); toast('Wallpaper set'); build_wp_grid(); };
+  r.readAsDataURL(f);
+}
+
+async function clear_data(){
+  if(!confirm('Delete all Axiom data?')) return;
+  const files=await db_all('files');
+  for(const f of files) await db_del('files',f.name);
+  await db_set('store','wallpaper',null);
+  toast('Data cleared');
+}
+
+// ═══════════════════════════ AXIOM VFS ═══════════════════════════
+// Virtual filesystem tree. Directories are functions (called at browse time
+// so they always return live kernel data). Files are {content, size, date}.
+
+let vfs_path = ['']; // path stack, '' = root
+let editing = null;
+
+function vfs_get_node(parts){
+  let node = VFS;
+  for(const p of parts){
+    if(!p) continue;
+    if(typeof node === 'function') node = node();
+    if(!node || typeof node !== 'object') return null;
+    node = node[p];
+  }
+  if(typeof node === 'function') node = node();
+  return node ?? null;
+}
+
+function vfs_is_dir(node){ return node && typeof node === 'object' && !node.content && !('size' in node && 'content' in node); }
+
+// ── Build the VFS tree ──
+// Each directory entry: either a nested object, a function()→object, or a file: {content:'…', date}
+function make_file(content, date){ return {content: typeof content==='function'?content:()=>content, date: date||Date.now()}; }
+
+const VFS = {
+  'bin':   { ls:{content:()=>'ls\ncat\necho\nps\nkill\nuname\nfree\ndf\ndmesg\nenv', date:1700000000000},
+             cat:{content:()=>'#!/bin/sh\n# cat - concatenate files', date:1700000000000},
+             echo:{content:()=>'#!/bin/sh\n# echo - print arguments', date:1700000000000},
+             ps:{content:()=>'#!/bin/sh\n# ps - process status', date:1700000000000},
+             uname:{content:()=>'#!/bin/sh\n# uname - kernel name', date:1700000000000},
+             free:{content:()=>'#!/bin/sh\n# free - memory usage', date:1700000000000},
+             df:{content:()=>'#!/bin/sh\n# df - disk usage', date:1700000000000},
+           },
+  'etc':   {
+    'hostname':   make_file(()=>'axiom'),
+    'os-release': make_file(()=>`NAME="Axiom OS"\nVERSION="1.0.0"\nID=axiom\nPRETTY_NAME="Axiom OS 1.0.0"\nHOME_URL="https://axiom.os"\nKERNEL=wasm32`),
+    'fstab':      make_file(()=>`# <device>   <mount>   <type>   <options>\ntmpfs       /tmp      tmpfs    defaults\nsysfs       /sys      sysfs    ro\nprocfs      /proc     procfs   ro\naxiomfs     /storage  axiomfs  defaults`),
+    'shells':     make_file(()=>'/bin/sh\n/bin/bash'),
+    'timezone':   make_file(()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'),
+    'locale.conf':make_file(()=>`LANG=${navigator.language||'en_US.UTF-8'}`),
+    'passwd':     make_file(()=>'root:x:0:0:root:/root:/bin/sh\nguest:x:1000:1000:guest:/home/guest:/bin/sh'),
+    'group':      make_file(()=>'root:x:0:\nwheel:x:10:root\nusers:x:100:guest'),
+    'inittab':    make_file(()=>'# init configuration\n::sysinit:/etc/init.d/rc\n::respawn:/bin/sh'),
+    'init.d': {
+      'rc':    make_file(()=>'#!/bin/sh\n# Axiom init script\nmount -a\nexec /sbin/init'),
+      'axiom': make_file(()=>'#!/bin/sh\n# Axiom kernel services\nstart() { echo "Starting axiom services..."; }\nstop()  { echo "Stopping axiom services..."; }'),
+    },
+  },
+  'proc':  ()=>({
+    'version':    make_file(()=>`Axiom OS version 1.0.0 (wasm32) #1 ${new Date().toUTCString()}`),
+    'uptime':     make_file(()=>`${uptime}.00 ${Math.floor(uptime*0.9)}.00`),
+    'meminfo':    make_file(()=>{
+      const used=heap_used(), total=HEAP_TOTAL;
+      return `MemTotal:     ${Math.floor(total/1024).toString().padStart(8)} kB\nMemFree:      ${Math.floor((total-used)/1024).toString().padStart(8)} kB\nMemAvailable: ${Math.floor((total-used)/1024).toString().padStart(8)} kB\nHeapTotal:    ${Math.floor(total/1024).toString().padStart(8)} kB\nHeapUsed:     ${Math.floor(used/1024).toString().padStart(8)} kB`;
+    }),
+    'cpuinfo':    make_file(()=>{
+      const cores = navigator.hardwareConcurrency||1;
+      return Array.from({length:cores},(_,i)=>`processor\t: ${i}\nvendor_id\t: wasm32\ncpu family\t: 6\nmodel name\t: Axiom WASM Processor\ncores\t\t: ${cores}\nbogomips\t: ${(ticks/Math.max(uptime,1)).toFixed(2)}`).join('\n\n');
+    }),
+    'ticks':      make_file(()=>String(ticks)),
+    'loadavg':    make_file(()=>{const l=(ticks/(Math.max(uptime,1)*100)).toFixed(2);return`${l} ${l} ${l} ${kx?kx.get_process_count():0}/64 1`;}),
+    'cmdline':    make_file(()=>'axiom_kernel root=/dev/axiom0 ro quiet'),
+    'filesystems':make_file(()=>'nodev\ttmpfs\nnodev\tsysfs\nnodev\tprocfs\n\taxiomfs'),
+    'mounts':     make_file(()=>'axiomfs / axiomfs rw 0 0\ntmpfs /tmp tmpfs rw 0 0\nsysfs /sys sysfs ro 0 0\nprocfs /proc procfs ro 0 0'),
+    'stat':       make_file(()=>`cpu  ${ticks} 0 0 ${uptime*100} 0 0 0 0\nbtime ${Math.floor((Date.now()-uptime*1000)/1000)}\nprocesses ${kx?kx.get_process_count():0}\nprocs_running 1`),
+    ...(() => {
+      if(!kx) return {};
+      const n = kx.get_process_count();
+      const entries = {};
+      for(let i=0;i<n;i++){
+        const pid = kx.get_process_pid(i);
+        const st  = kx.get_process_state(i);
+        const nm  = rcstr(km, kx.get_process_name_ptr(i));
+        const stchar = {1:'R',2:'S',3:'D',4:'Z'}[st]||'?';
+        entries[String(pid)] = {
+          'status': make_file(()=>`Name:\t${nm}\nPid:\t${pid}\nState:\t${stchar}\nVmRSS:\t${64+i*8} kB\nThreads:\t1`),
+          'cmdline':make_file(()=>nm),
+          'stat':   make_file(()=>`${pid} (${nm}) ${stchar} 1 ${pid} 0 0 0 0 0 0 0 0 ${ticks} 0 0`),
+        };
+      }
+      return entries;
+    })(),
+  }),
+  'sys':   ()=>({
+    'kernel': {
+      'hostname':   make_file(()=>'axiom'),
+      'ostype':     make_file(()=>'Axiom OS'),
+      'osrelease':  make_file(()=>'1.0.0-wasm32'),
+      'version':    make_file(()=>`#1 ${new Date().toDateString()}`),
+      'pid_max':    make_file(()=>'64'),
+      'threads-max':make_file(()=>String(navigator.hardwareConcurrency||4)),
+      'tainted':    make_file(()=>'0'),
+      'dmesg_restrict':make_file(()=>'0'),
+    },
+    'vm': {
+      'swappiness':     make_file(()=>'60'),
+      'dirty_ratio':    make_file(()=>'20'),
+      'overcommit_memory':make_file(()=>'0'),
+    },
+    'devices': {
+      'wasm0': make_file(()=>`driver: wasm32\nname: Axiom WASM Core\nstatus: ok\npages: ${km?(km.buffer.byteLength/65536):0}`),
+      'input': {
+        'event0': make_file(()=>'name: Axiom Touch\nphys: browser/input0'),
+      },
+    },
+    'class': {
+      'mem': { 'mem': make_file(()=>`size: ${HEAP_TOTAL}\nused: ${heap_used()}`) },
+    },
+  }),
+  'dev': {
+    'null':   make_file(()=>''),
+    'zero':   make_file(()=>'\x00'.repeat(64)),
+    'random': make_file(()=>Array.from({length:32},()=>Math.floor(Math.random()*256).toString(16).padStart(2,'0')).join('')),
+    'urandom':make_file(()=>Array.from({length:32},()=>Math.floor(Math.random()*256).toString(16).padStart(2,'0')).join('')),
+    'stdin':  make_file(()=>''),
+    'stdout': make_file(()=>''),
+    'stderr': make_file(()=>''),
+    'tty0':   make_file(()=>'console device'),
+    'mem':    make_file(()=>'physical memory device'),
+    'wasm0':  make_file(()=>'axiom wasm core device'),
+  },
+  'tmp': {},
+  'home': {
+    'guest': {
+      'Desktop': {},
+      'Documents': {},
+      'Downloads': {},
+      '.bashrc':   make_file(()=>'# ~/.bashrc\nexport PS1="guest@axiom:~$ "\nalias ll="ls -la"\nalias la="ls -a"'),
+      '.profile':  make_file(()=>'# ~/.profile\nexport PATH="/bin:/usr/bin"\n[ -f ~/.bashrc ] && . ~/.bashrc'),
+    },
+  },
+  'root': ()=>({
+    'Desktop': {},
+    '.bashrc':    make_file(()=>'# /root/.bashrc\nexport PS1="root@axiom:# "\nexport PATH="/bin:/sbin:/usr/bin:/usr/sbin"'),
+    '.profile':   make_file(()=>'# /root/.profile\n[ -f ~/.bashrc ] && . ~/.bashrc'),
+    'kernel.log': make_file(()=>klog_lines.map(l=>l.t).join('\n')||'(empty)'),
+    'heap.map':   make_file(()=>{
+      if(!km) return '(kernel not loaded)';
+      const used=heap_used();
+      return `HEAP ALLOCATION MAP\nBase:    0x${HEAP_START.toString(16).padStart(8,'0')}\nCurrent: 0x${(HEAP_START+used).toString(16).padStart(8,'0')}\nUsed:    ${used}B\nFree:    ${HEAP_TOTAL-used}B\nTotal:   ${HEAP_TOTAL}B (${HEAP_TOTAL/1024}KB)\nPages:   ${km.buffer.byteLength/65536}`;
+    }),
+  }),
+  'storage': ()=>({
+    'axiom': (()=>{
+      // Live user files from IndexedDB – async so we handle below
+      return { __axiom_userfiles__: true };
+    })(),
+  }),
+  'sbin': {
+    'init':    make_file(()=>'#!/bin/sh\n# Axiom init\nexec /etc/init.d/rc'),
+    'reboot':  make_file(()=>'#!/bin/sh\necho "Rebooting..."\nsync && halt -r'),
+    'shutdown':make_file(()=>'#!/bin/sh\necho "Shutting down..."\nsync && halt'),
+    'fsck':    make_file(()=>'#!/bin/sh\n# filesystem check stub'),
+    'modprobe':make_file(()=>'#!/bin/sh\n# module loader stub'),
+  },
+  'usr': {
+    'bin': {
+      'env':    make_file(()=>`PATH=/bin:/usr/bin\nLANG=${navigator.language||'en_US'}\nTERM=axiom-vt\nHOME=/root\nUSER=root`),
+      'wasm-rt':make_file(()=>'# Axiom WASM runtime stub'),
+    },
+    'lib': {
+      'libaxiom.so': make_file(()=>'# Axiom runtime library (WASM)'),
+    },
+    'share': {
+      'axiom': {
+        'version': make_file(()=>'1.0.0'),
+        'build':   make_file(()=>`Build date: ${new Date().toISOString()}\nArch: wasm32\nKernel: Axiom 1.0.0`),
+      },
+    },
+  },
+  'var': {
+    'log': ()=>({
+      'kernel.log': make_file(()=>klog_lines.map(l=>l.t).join('\n')||'(no kernel log)'),
+      'axiom.log':  make_file(()=>`[${new Date().toISOString()}] axiom started\n[${new Date().toISOString()}] kernel init ok\n[${new Date().toISOString()}] vfs mounted`),
+      'dmesg':      make_file(()=>klog_lines.map((l,i)=>`[${(i*0.12).toFixed(6)}] ${l.t}`).join('\n')),
+    }),
+    'run': {
+      'axiom.pid': make_file(()=>'1'),
+      'utmp':      make_file(()=>'root tty0 axiom'),
+    },
+  },
+};
+
+// ── VFS navigation state ──
+function vfs_cur_parts(){ return vfs_path.filter(p=>p!==''); }
+
+function vfs_back(){
+  if(vfs_path.length <= 1){ close_win('files'); return; }
+  vfs_path.pop();
+  render_files();
+}
+
+function vfs_nav(name){
+  vfs_path.push(name);
+  render_files();
+}
+
+function vfs_crumb_nav(idx){
+  vfs_path = vfs_path.slice(0, idx+1);
+  render_files();
+}
+
+function fmt_bytes(n){
+  if(!n||n<1024) return (n||0)+'B';
+  if(n<1048576) return (n/1024).toFixed(1)+'KB';
+  return (n/1048576).toFixed(1)+'MB';
+}
+
+function ficon(name){
+  if(!name.includes('.')) return '📄';
+  const ext=(name.split('.').pop()||'').toLowerCase();
+  return {sh:'📜',bash:'📜',log:'🗒',json:'📋',xml:'📋',conf:'🔧',ini:'🔧',map:'🗺',pid:'🔑',so:'📦'}[ext]||'📄';
+}
+
+// ── Main render ──
+async function render_files(){
+  const parts = vfs_cur_parts();
+  const pathStr = '/'+parts.join('/');
+
+  // Breadcrumb
+  const allParts = ['', ...parts];
+  document.getElementById('vfs-path-label').innerHTML = allParts.map((p,i)=>
+    `<span onclick="vfs_crumb_nav(${i})" style="cursor:pointer;color:${i===allParts.length-1?'rgba(255,255,255,.7)':'#4caf50'}">${p||'/'}</span>`
+  ).join('<span style="color:rgba(255,255,255,.25)"> / </span>');
+
+  document.getElementById('vfs-topbar-title').textContent = parts[parts.length-1] || '/';
+  document.getElementById('files-topbar-title') && (document.getElementById('files-topbar-title').textContent = parts[parts.length-1]||'/');
+
+  const list = document.getElementById('flist');
+  list.innerHTML = '';
+
+  // Special case: /storage/axiom → live user files
+  if(pathStr === '/storage/axiom'){
+    const ufiles = await db_all('files');
+    const rows = ufiles.map(f=>({name:f.name, isDir:false, content:()=>f.content, size:f.content.length, date:f.modified, userFile:true}));
+    if(!rows.length){
+      list.innerHTML='<div class="files-empty" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:40px;color:rgba(255,255,255,.2)"><div style="font-size:40px">📂</div><div>Empty</div><div style="font-size:12px">Tap + New to create files</div></div>';
+      return;
+    }
+    render_vfs_rows(list, rows);
+    return;
+  }
+
+  const node = vfs_get_node(parts);
+
+  if(node === null){
+    list.innerHTML = `<div style="padding:20px;color:#ef5350;font-family:monospace;font-size:12px">No such file or directory: ${pathStr}</div>`;
+    return;
+  }
+
+  if(node && node.content !== undefined){
+    // It's a file — open viewer directly
+    vfs_open_file(parts[parts.length-1], typeof node.content==='function'?node.content():node.content, node.date);
+    vfs_path.pop();
+    return;
+  }
+
+  if(typeof node !== 'object'){
+    list.innerHTML = `<div style="padding:20px;color:rgba(255,255,255,.4);font-family:monospace;font-size:12px">${String(node)}</div>`;
+    return;
+  }
+
+  // Directory listing
+  const entries = Object.entries(node).filter(([k])=>k!=='__axiom_userfiles__');
+  if(!entries.length){
+    list.innerHTML = '<div style="padding:20px;color:rgba(255,255,255,.25);font-size:13px;text-align:center">Empty directory</div>';
+    return;
+  }
+
+  const rows = entries.map(([name, val])=>{
+    const resolved = typeof val==='function'?val():val;
+    const isDir = resolved && typeof resolved==='object' && resolved.content===undefined;
+    const size = isDir ? null : (resolved&&resolved.content ? (typeof resolved.content==='function'?resolved.content():resolved.content).length : 0);
+    const date = resolved&&resolved.date ? resolved.date : null;
+    return {name, isDir, size, date, node: resolved};
+  });
+
+  // Dirs first, then files, both alpha
+  rows.sort((a,b)=>{
+    if(a.isDir !== b.isDir) return a.isDir?-1:1;
+    return a.name<b.name?-1:1;
+  });
+
+  render_vfs_rows(list, rows);
+}
+
+function render_vfs_rows(list, rows){
+  rows.forEach(entry=>{
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    const ico = entry.isDir ? '📁' : ficon(entry.name);
+    const meta = entry.isDir
+      ? 'directory'
+      : `${fmt_bytes(entry.size||0)}${entry.date?' · '+new Date(entry.date).toLocaleDateString():''}`;
+    row.innerHTML = `
+      <div class="file-ico">${ico}</div>
+      <div class="file-info">
+        <div class="file-name">${entry.name}</div>
+        <div class="file-meta">${meta}</div>
+      </div>
+      ${entry.isDir?'<div class="file-arrow">›</div>':''}
+      ${entry.userFile?`<div class="file-del" onclick="event.stopPropagation();del_file('${entry.name.replace(/'/g,"\\'")}')">Del</div>`:''}`;
+    row.addEventListener('click', ()=>{
+      if(entry.isDir){ vfs_nav(entry.name); }
+      else {
+        const content = entry.content ? (typeof entry.content==='function'?entry.content():entry.content)
+                      : entry.node&&entry.node.content ? (typeof entry.node.content==='function'?entry.node.content():entry.node.content) : '';
+        vfs_open_file(entry.name, content, entry.date||entry.node&&entry.node.date);
+      }
+    });
+    list.appendChild(row);
+  });
+}
+
+// ── File viewer ──
+function vfs_open_file(name, content, date){
+  const viewer = document.getElementById('editor');
+  document.getElementById('ed-title').textContent = name;
+  document.getElementById('ed-name').style.display = 'none';
+  document.getElementById('ed-body').style.display = 'none';
+  document.querySelector('.ed-save').style.display = 'none';
+  document.querySelector('.ed-cancel').textContent = 'Close';
+
+  let fv = document.getElementById('fv-content');
+  if(!fv){ fv = document.createElement('div'); fv.id='fv-content'; fv.style.cssText='flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;'; viewer.appendChild(fv); }
+
+  const escaped = String(content).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const dateStr = date ? new Date(date).toLocaleString() : '';
+  fv.innerHTML = `
+    <div style="padding:8px 16px;border-bottom:1px solid rgba(255,255,255,.06);font-size:10px;color:rgba(255,255,255,.3);font-family:monospace;display:flex;justify-content:space-between;">
+      <span>${name}</span><span>${dateStr}</span>
+    </div>
+    <pre style="margin:0;padding:14px 16px;font-family:monospace;font-size:12px;line-height:1.75;color:rgba(255,255,255,.85);white-space:pre-wrap;word-break:break-all;-webkit-user-select:text;user-select:text">${escaped||'(empty)'}</pre>`;
+
+  viewer.classList.add('open');
+}
+
+function close_editor(){
+  document.getElementById('editor').classList.remove('open');
+  editing = null;
+  document.getElementById('ed-name').style.display = '';
+  document.getElementById('ed-body').style.display = '';
+  document.querySelector('.ed-save').style.display = '';
+  document.querySelector('.ed-cancel').textContent = 'Cancel';
+  const fv = document.getElementById('fv-content');
+  if(fv) fv.remove();
+}
+
+// ── User file editor (for /storage/axiom) ──
+async function open_axiom_editor(name){
+  editing = name;
+  const ed = document.getElementById('editor');
+  const nm = document.getElementById('ed-name'), body = document.getElementById('ed-body');
+  if(name){ const f=await db_get('files',name); nm.value=f.name; body.value=f.content; nm.disabled=true; document.getElementById('ed-title').textContent=name; }
+  else { nm.value=''; body.value=''; nm.disabled=false; document.getElementById('ed-title').textContent='New File'; }
+  document.getElementById('ed-name').style.display = '';
+  document.getElementById('ed-body').style.display = '';
+  document.querySelector('.ed-save').style.display = '';
+  document.querySelector('.ed-cancel').textContent = 'Cancel';
+  ed.classList.add('open');
+  setTimeout(()=>body.focus(),300);
+}
+function open_editor(name){ open_axiom_editor(name); }
+
+async function save_file(){
+  const name = document.getElementById('ed-name').value.trim()||'untitled.txt';
+  const content = document.getElementById('ed-body').value;
+  await db_put('files',{name,content,modified:Date.now()});
+  close_editor(); render_files(); toast('Saved: '+name);
+}
+async function del_file(name){
+  if(!confirm('Delete "'+name+'"?'))return;
+  await db_del('files',name); render_files(); toast('Deleted');
+}
+
+// ═══════════════════════════ TERMINAL ═══════════════════════════
+function tp(text, cls='t-n'){
+  const out=document.getElementById('tout'), s=document.createElement('span');
+  if(cls) s.className=cls; s.textContent=text; out.appendChild(s); out.scrollTop=out.scrollHeight;
+}
+function tq(cmd){ document.getElementById('tinput').value=cmd; tsend(); }
+function tsend(){
+  const inp=document.getElementById('tinput'), cmd=inp.value.trim(); inp.value='';
+  if(!cmd) return; hist.unshift(cmd); hidx=-1;
+  tp('$ '+cmd,'t-info'); exec(cmd); tp('');
+}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  document.getElementById('tinput').addEventListener('keydown',e=>{
+    if(e.key==='Enter'){e.preventDefault();tsend();}
+    if(e.key==='ArrowUp'){hidx=Math.min(hidx+1,hist.length-1);document.getElementById('tinput').value=hist[hidx]||'';e.preventDefault();}
+    if(e.key==='ArrowDown'){hidx=Math.max(hidx-1,-1);document.getElementById('tinput').value=hidx>=0?hist[hidx]:'';e.preventDefault();}
+  });
+});
+
+function exec(cmd){
+  if(!cmd) return;
+  const [p,...a] = cmd.trim().split(/\s+/);
+  switch(p.toLowerCase()){
+    case 'help':
+      tp('Commands:','t-head');
+      ['help','ps','spawn <name>','malloc <n>','memset <p> <v> <n>','fib <n>','memmap [start] [len]','strlen <s>','syscall <n> [a0..a2]','heapinfo','uname','ls','cat <file>','write <file> <text>','rm <file>','clear'].forEach(c=>tp('  '+c,'t-dim'));
+      break;
+    case 'ps':{
+      if(!kx){tp('kernel not loaded','t-err');break;}
+      const n=kx.get_process_count(); tp('PID  STATE     NAME','t-head');
+      for(let i=0;i<n;i++){ const pid=kx.get_process_pid(i),st=kx.get_process_state(i),nm=rcstr(km,kx.get_process_name_ptr(i)); tp(`${String(pid).padEnd(4)} ${(STATES[st]||'UNK').padEnd(9)} ${nm}`,st===1?'t-ok':st===2?'t-warn':'t-err'); }
+      tp(n+' total','t-dim'); break;
+    }
+    case 'spawn':{
+      if(!kx){tp('kernel not loaded','t-err');break;}
+      const nm=a[0]||'task', ptr=kx.malloc(64); wcstr(ptr,nm);
+      const pid=kx.spawn_process(ptr,5);
+      pid===-1?tp('spawn failed: table full','t-err'):tp(`[${pid}] ${nm}`,'t-ok'); break;
+    }
+    case 'malloc':{
+      if(!kx){tp('kernel not loaded','t-err');break;}
+      const sz=parseInt(a[0]); if(isNaN(sz)||sz<=0||sz>65536){tp('usage: malloc <1-65536>','t-err');break;}
+      const ptr=kx.malloc(sz); tp(`malloc(${sz}) → 0x${ptr.toString(16).padStart(8,'0')}`,'t-ok');
+      tp(`heap: ${heap_used()}B used`,'t-dim'); break;
+    }
+    case 'memset':{
+      if(!kx){tp('kernel not loaded','t-err');break;}
+      const [pp,pv,pn]=[parseInt(a[0]),parseInt(a[1]),parseInt(a[2])];
+      if([pp,pv,pn].some(isNaN)){tp('usage: memset <ptr> <val> <len>','t-err');break;}
+      kx.memset(pp,pv&0xFF,pn); tp('done','t-ok'); break;
+    }
+    case 'fib':{
+      if(!kx){tp('kernel not loaded','t-err');break;}
+      const n=parseInt(a[0]); if(isNaN(n)||n<0||n>30){tp('usage: fib <0-30>','t-err');break;}
+      const t0=performance.now(), res=kx.fib(n); tp(`fib(${n}) = ${res}  [${(performance.now()-t0).toFixed(2)}ms]`,'t-ok'); break;
+    }
+    case 'strlen':{
+      if(!kx){tp('kernel not loaded','t-err');break;}
+      const s=a.join(' '); if(!s){tp('usage: strlen <str>','t-err');break;}
+      const ptr=kx.malloc(s.length+1); wcstr(ptr,s); tp(`strlen = ${kx.strlen(ptr)}`,'t-ok'); break;
+    }
+    case 'syscall':{
+      if(!kx){tp('kernel not loaded','t-err');break;}
+      const num=parseInt(a[0]),a0=parseInt(a[1])||0,a1=parseInt(a[2])||0,a2=parseInt(a[3])||0;
+      if(isNaN(num)){tp('usage: syscall <n> [a0] [a1] [a2]','t-err');break;}
+      tp(`= ${kx.syscall(num,a0,a1,a2)}`,'t-ok'); break;
+    }
+    case 'memmap':{
+      if(!kx){tp('kernel not loaded','t-err');break;}
+      const start=parseInt(a[0])||0, len=Math.min(parseInt(a[1])||64,256);
+      const view=new Uint8Array(km.buffer,start,len);
+      tp(`0x${start.toString(16).padStart(4,'0')} (${len}b):`,'t-head');
+      for(let i=0;i<len;i+=16){
+        const hex=Array.from(view.slice(i,i+16)).map(b=>b.toString(16).padStart(2,'0')).join(' ');
+        const asc=Array.from(view.slice(i,i+16)).map(b=>(b>=32&&b<127)?String.fromCharCode(b):'.').join('');
+        tp(`${(start+i).toString(16).padStart(4,'0')}: ${hex.padEnd(47)} |${asc}|`,'t-dim');
+      } break;
+    }
+    case 'heapinfo':{
+      if(!kx){tp('kernel not loaded','t-err');break;}
+      const u=heap_used(), pct=((u/HEAP_TOTAL)*100).toFixed(1);
+      ['Heap:','  base    0x'+HEAP_START.toString(16).padStart(8,'0'),'  current 0x'+(HEAP_START+u).toString(16).padStart(8,'0'),`  used    ${u}B (${pct}%)`,`  free    ${HEAP_TOTAL-u}B`,`  total   ${(HEAP_TOTAL/1024).toFixed(0)}KB`].forEach((l,i)=>tp(l,i===0?'t-head':'t-dim')); break;
+    }
+    case 'uname':
+      if(!kx){tp('kernel not loaded','t-err');break;}
+      tp(rcstr(km,kx.get_kernel_name()),'t-ok'); tp('wasm32 · Browser · WASI-minimal'); break;
+    case 'ls':
+      db_all('files').then(files=>{ if(!files.length){tp('(empty)','t-dim');return;} files.forEach(f=>tp(`${ficon(f.name)}  ${f.name.padEnd(20)} ${f.content.length}b`)); }); return;
+    case 'cat':{ const fn=a[0]; if(!fn){tp('usage: cat <file>','t-err');break;} db_get('files',fn).then(f=>{ if(!f){tp(fn+': not found','t-err');return;} tp('── '+f.name+' ──','t-head'); f.content.split('\n').forEach(l=>tp(l)); }); return; }
+    case 'write':{ const fn=a[0],tx=a.slice(1).join(' '); if(!fn||!tx){tp('usage: write <file> <text>','t-err');break;} db_put('files',{name:fn,content:tx,modified:Date.now()}).then(()=>tp('written: '+fn,'t-ok')); return; }
+    case 'rm':{ const fn=a[0]; if(!fn){tp('usage: rm <file>','t-err');break;} db_del('files',fn).then(()=>tp('removed: '+fn,'t-ok')); return; }
+    case 'clear': document.getElementById('tout').innerHTML=''; return;
+    default: tp(p+': not found','t-err');
+  }
+}
+
+// ═══════════════════════════ KERNEL BOOT ═══════════════════════════
+// ═══════════════════════════ SETTINGS STATE ═══════════════════════════
+// All settings persisted in IndexedDB under key 'settings' in 'store'
+const SET_DEFAULTS = {
+  darkMode: true,
+  blurEffects: true,
+  animations: true,
+  autoBrightness: false,
+  notifications: true,
+  dnd: false,
+  sound: true,
+  vibration: true,
+  showOnLock: true,
+  debugLogging: false,
+  perfMode: false,
+  fpsOverlay: false,
+  refreshRate: 'auto', // 'auto' | '60' | '90' | '120' | '144'
+};
+let SET = {...SET_DEFAULTS};
+let perfInterval = null;
+
+async function load_settings(){
+  const saved = await db_get('store','settings').catch(()=>null);
+  if(saved) SET = {...SET_DEFAULTS, ...saved};
+  apply_all_settings();
+}
+
+async function save_settings(){
+  await db_set('store','settings', SET);
+}
+
+function apply_all_settings(){
+  // Dark mode
+  document.body.classList.toggle('light-mode', !SET.darkMode);
+  // Blur
+  document.body.classList.toggle('no-blur', !SET.blurEffects);
+  // Animations
+  document.body.classList.toggle('no-anim', !SET.animations);
+  // FPS overlay
+  const fpsEl = document.getElementById('fps-overlay');
+  if(fpsEl) fpsEl.classList.toggle('visible', SET.fpsOverlay);
+  // Performance mode: change tick rate
+  if(perfInterval) clearInterval(perfInterval);
+  const tickMs = SET.perfMode ? 200 : 1000;
+  perfInterval = setInterval(()=>{ uptime++; ticks += SET.perfMode ? 20 : (100+Math.floor(Math.random()*50)); }, tickMs);
+  // Auto brightness
+  apply_auto_brightness();
+  // Debug logging
+  if(SET.debugLogging) console.log('[Axiom] Debug logging enabled, settings:', SET);
+  // Refresh rate
+  apply_refresh_rate();
+}
+
+function apply_auto_brightness(){
+  const overlay = document.getElementById('brightness-overlay');
+  if(!overlay) return;
+  if(SET.autoBrightness){
+    const h = new Date().getHours();
+    // Night (22-6): darken; day (10-18): bright; transitions
+    let alpha = 0;
+    if(h >= 22 || h < 6) alpha = 0.35;
+    else if(h >= 6 && h < 10) alpha = 0.15;
+    else if(h >= 18 && h < 22) alpha = 0.2;
+    overlay.style.background = `rgba(0,0,0,${alpha})`;
+  } else {
+    overlay.style.background = 'rgba(0,0,0,0)';
+  }
+}
+
+async function set_toggle(key){
+  SET[key] = !SET[key];
+  await save_settings();
+  apply_all_settings();
+  // Real effects for specific settings
+  if(key === 'sound' && SET.sound){
+    try{
+      const ctx = new (window.AudioContext||window.webkitAudioContext)();
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 880; g.gain.setValueAtTime(0.1, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+0.15);
+      o.start(); o.stop(ctx.currentTime+0.15);
+    } catch(e){}
+  }
+  if(key === 'vibration' && SET.vibration && navigator.vibrate) navigator.vibrate(30);
+}
+
+// ═══════════════════════════ REFRESH RATE SYSTEM ═══════════════════════════
+// Detect the screen's actual refresh rate
+let detectedHz = 60;
+(function detectHz(){
+  let frames = 0, last = performance.now(), best = 60;
+  function tick(){
+    frames++;
+    const now = performance.now();
+    if(now - last < 1000){ requestAnimationFrame(tick); return; }
+    best = Math.round(frames / ((now - last) / 1000));
+    detectedHz = best;
+    // Round to nearest standard rate
+    const standards = [60, 90, 120, 144, 165, 240];
+    detectedHz = standards.reduce((a,b) => Math.abs(b-best)<Math.abs(a-best)?b:a);
+    // Update FPS overlay label if visible
+    const el = document.getElementById('fps-overlay');
+    if(el) el.dataset.detected = detectedHz;
+  }
+  requestAnimationFrame(tick);
+})();
+
+// The rAF throttle: wraps fps_frame to skip frames when capped
+let _rafTarget = 0; // 0 = no cap (run at full rate)
+let _rafLast = 0;
+
+// FPS counter + throttled rAF loop
+let fpsCnt = 0, fpsLast = performance.now(), fpsDisplay = 0;
+function fps_frame(ts){
+  // Throttle if a cap is set
+  if(_rafTarget > 0){
+    const interval = 1000 / _rafTarget;
+    if(ts - _rafLast < interval - 0.5){
+      requestAnimationFrame(fps_frame); return;
+    }
+    _rafLast = ts;
+  }
+
+  fpsCnt++;
+  const now = performance.now();
+  if(now - fpsLast >= 500){
+    fpsDisplay = Math.round(fpsCnt / ((now - fpsLast) / 1000));
+    fpsCnt = 0; fpsLast = now;
+    const el = document.getElementById('fps-overlay');
+    if(el && SET.fpsOverlay) el.textContent = fpsDisplay + ' FPS';
+  }
+  requestAnimationFrame(fps_frame);
+}
+requestAnimationFrame(fps_frame);
+
+function apply_refresh_rate(){
+  const r = SET.refreshRate;
+  if(r === 'auto' || !r){
+    _rafTarget = 0; // unlock — run at whatever screen provides
+    set_scroll_hint(null);
+  } else {
+    _rafTarget = parseInt(r);
+    set_scroll_hint(_rafTarget);
+  }
+}
+
+// Inject/remove a <style> that tells the browser to target a specific frame rate
+// This helps Chromium-based mobile browsers unlock high-refresh scrolling
+let _scrollHintStyle = null;
+function set_scroll_hint(hz){
+  if(_scrollHintStyle){ _scrollHintStyle.remove(); _scrollHintStyle = null; }
+  if(!hz) return;
+  // @media (prefers-reduced-motion) won't block this — it's a hint not enforcement
+  const css = `
+    * { animation-duration: ${hz >= 120 ? '0.001s' : 'unset'} !important; }
+    html { will-change: scroll-position; }
+    .win-body, .grid, .term-out { will-change: transform; touch-action: pan-y; }
+  `;
+  // For high-rate: force browser to treat the page as needing high frame delivery
+  if(hz >= 90){
+    document.documentElement.style.setProperty('image-rendering', 'auto');
+  }
+  _scrollHintStyle = document.createElement('style');
+  _scrollHintStyle.textContent = css;
+  document.head.appendChild(_scrollHintStyle);
+}
+
+async function set_refresh_rate(val){
+  SET.refreshRate = val;
+  await save_settings();
+  apply_refresh_rate();
+  render_settings(); // re-render to show active selection
+  toast(`Refresh rate: ${val === 'auto' ? 'Auto' : val + 'Hz'}`);
+}
+
+
+
+
+function kl(t,c=''){ klog_lines.push({t,c}); }
+
+async function boot_kernel(){
+  kl('booting axiom kernel...','kl-info');
+  try{
+    const inst=await WebAssembly.instantiate(b64(WASM_B64),{});
+    kx=inst.instance.exports; km=kx.memory; kx.kernel_init();
+    kl('kernel_init() ok','kl-ok');
+    kl('identity: '+rcstr(km,kx.get_kernel_name()),'kl-ok');
+    for(const[i,nm] of ['init','kworker','ksoftirqd','kdevd','netd'].entries()){
+      const ptr=kx.malloc(32); wcstr(ptr,nm); const pid=kx.spawn_process(ptr,i+1);
+      kl(`[${pid}] ${nm} spawned`,'kl-ok');
+    }
+    for(let i=0;i<8;i++){const p=kx.malloc(64+i*32);kx.memset(p,0xAB,64+i*32);}
+    kl('malloc stress ok','kl-ok');
+    kl('fib(10) = '+kx.fib(10),'kl-ok');
+    kl('vfs: tmpfs sysfs procfs mounted','kl-ok');
+    kl('axiom ready','kl-ok');
+  } catch(e){ kl('FATAL: '+e.message,'kl-err'); }
+}
+
+// ═══════════════════════════ CUSTOMIZE PANEL ═══════════════════════════
+const THEMES = [
+  { id:'default', name:'Axiom',    accent:'#4caf50', bg:'#1a1a2e',    card:'#1e1e1e', t1:'#4caf50', t2:'#64b5f6', t3:'#1e1e1e' },
+  { id:'rose',    name:'Rose',     accent:'#e91e63', bg:'#1a0a10',    card:'#1e1218', t1:'#e91e63', t2:'#f48fb1', t3:'#1e1218' },
+  { id:'ocean',   name:'Ocean',    accent:'#0288d1', bg:'#001f3f',    card:'#0d1b2e', t1:'#0288d1', t2:'#4fc3f7', t3:'#0d1b2e' },
+  { id:'amber',   name:'Amber',    accent:'#ff8f00', bg:'#1a1200',    card:'#1e1900', t1:'#ff8f00', t2:'#ffe082', t3:'#1e1900' },
+  { id:'violet',  name:'Violet',   accent:'#7c3aed', bg:'#0d0618',    card:'#16082e', t1:'#7c3aed', t2:'#c4b5fd', t3:'#16082e' },
+  { id:'mono',    name:'Mono',     accent:'#e0e0e0', bg:'#0a0a0a',    card:'#181818', t1:'#e0e0e0', t2:'#9e9e9e', t3:'#181818' },
+];
+
+const DOCK_STYLES = [
+  { id:'default', label:'Glassmorphic' },
+  { id:'floating', label:'Floating' },
+  { id:'minimal', label:'Minimal' },
+  { id:'pill', label:'Pill' },
+];
+
+let cur_theme = 'default';
+let cur_dock_style = 'default';
+let cur_icon_shape = 'default'; // default | round | square
+let cur_cp_tab = 'dock';
+
+async function load_theme_prefs(){
+  const saved = await db_get('store','themeprefs').catch(()=>null);
+  if(saved){
+    if(saved.theme) cur_theme = saved.theme;
+    if(saved.dockStyle) cur_dock_style = saved.dockStyle;
+    if(saved.iconShape) cur_icon_shape = saved.iconShape;
+  }
+  apply_theme(cur_theme);
+  apply_dock_style(cur_dock_style);
+  apply_icon_shape(cur_icon_shape);
+}
+async function save_theme_prefs(){
+  await db_set('store','themeprefs',{theme:cur_theme, dockStyle:cur_dock_style, iconShape:cur_icon_shape});
+}
+
+function apply_theme(id){
+  cur_theme = id;
+  const t = THEMES.find(x=>x.id===id) || THEMES[0];
+  document.documentElement.style.setProperty('--accent', t.accent);
+  // Update wallpaper if it's the default 'void' wallpaper (don't override custom)
+  if(cur_wp && cur_wp.id === 'void' || !cur_wp){
+    document.getElementById('wp').style.background = t.bg;
+    const lw = document.getElementById('lock-wp');
+    if(lw) lw.style.background = t.bg;
+  }
+  // Update card backgrounds
+  document.documentElement.style.setProperty('--card-bg', t.card);
+}
+
+function apply_dock_style(id){
+  cur_dock_style = id;
+  const dock = document.getElementById('dock');
+  dock.className = 'dock';
+  if(id !== 'default') dock.classList.add(id);
+}
+
+function apply_icon_shape(id){
+  cur_icon_shape = id;
+  document.body.classList.remove('icons-round','icons-square');
+  if(id === 'round') document.body.classList.add('icons-round');
+  if(id === 'square') document.body.classList.add('icons-square');
+}
+
+function open_custom_panel(){
+  document.getElementById('custom-panel').classList.add('open');
+  document.getElementById('custom-panel-bg').classList.add('open');
+  render_cp(cur_cp_tab);
+}
+function close_custom_panel(){
+  document.getElementById('custom-panel').classList.remove('open');
+  document.getElementById('custom-panel-bg').classList.remove('open');
+}
+
+function cp_tab(id){
+  cur_cp_tab = id;
+  document.querySelectorAll('.cp-tab').forEach((t,i) => {
+    const ids = ['dock','colors','icons'];
+    t.classList.toggle('active', ids[i] === id);
+  });
+  render_cp(id);
+}
+
+function render_cp(tab){
+  const body = document.getElementById('cp-body');
+  if(tab === 'dock') body.innerHTML = render_cp_dock();
+  else if(tab === 'colors'){ body.innerHTML = render_cp_colors(); setTimeout(build_cp_wp_grid, 10); }
+  else if(tab === 'icons') body.innerHTML = render_cp_icons();
+}
+
+function render_cp_dock(){
+  // Build slot HTML
+  let slotHtml = '';
+  const maxSlots = 4;
+  for(let i = 0; i < maxSlots; i++){
+    const id = dockSlots[i];
+    const a = id ? get_app(id) : null;
+    if(a){
+      slotHtml += `<div class="dock-slot filled" title="${a.label}">
+        <span style="font-size:24px">${a.icon}</span>
+        <div class="slot-remove" onclick="remove_dock_slot(${i})">✕</div>
+      </div>`;
+    } else {
+      slotHtml += `<div class="dock-slot" title="Empty slot"><span style="color:rgba(255,255,255,.25);font-size:18px">+</span></div>`;
+    }
+  }
+
+  // Build app list
+  let appHtml = '';
+  APPS.forEach(a => {
+    const inDock = dockSlots.includes(a.id);
+    appHtml += `<div class="dock-app-item${inDock?' in-dock':''}" onclick="toggle_dock_app('${a.id}')">
+      <div class="dai-box" style="background:${a.color}">${a.icon}</div>
+      <div class="dai-label">${a.label}${inDock?' ✓':''}</div>
+    </div>`;
+  });
+
+  // Dock style buttons
+  let styleHtml = DOCK_STYLES.map(s =>
+    `<div class="dock-style-btn${cur_dock_style===s.id?' active':''}" onclick="set_dock_style('${s.id}')">${s.label}</div>`
+  ).join('');
+
+  return `<div class="dock-editor">
+    <div class="dock-label">Dock Preview</div>
+    <div class="dock-preview">${slotHtml}</div>
+    <div class="dock-label">Tap to add / remove apps</div>
+    <div class="dock-apps-grid">${appHtml}</div>
+    <div class="dock-label">Dock Style</div>
+    <div class="dock-style-row">${styleHtml}</div>
+  </div>`;
+}
+
+function render_cp_colors(){
+  let themeHtml = THEMES.map(t => `
+    <div class="theme-card${cur_theme===t.id?' active':''}" style="background:${t.t3}" onclick="set_theme('${t.id}')">
+      <div class="theme-card-swatch">
+        <div class="theme-card-dot" style="background:${t.t1}"></div>
+        <div class="theme-card-dot" style="background:${t.t2}"></div>
+        <div class="theme-card-dot" style="background:${t.t3};border:1px solid rgba(255,255,255,.2)"></div>
+      </div>
+      <div class="theme-card-name">${t.name}</div>
+    </div>`).join('');
+
+  return `<div style="display:flex;flex-direction:column;gap:14px">
+    <div class="dock-label">Color Theme</div>
+    <div class="theme-grid">${themeHtml}</div>
+    <div class="dock-label">Wallpaper</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px" id="cp-wp-grid"></div>
+    <label class="wp-custom-btn" for="wp-upload2" style="margin:0">📷 Upload photo</label>
+    <input type="file" id="wp-upload2" style="display:none" accept="image/*" onchange="handle_wp_upload(event)">
+  </div>`;
+}
+
+function render_cp_icons(){
+  const shapes = [
+    {id:'default', label:'Rounded', preview:'border-radius:14px'},
+    {id:'round',   label:'Circle',  preview:'border-radius:28px'},
+    {id:'square',  label:'Square',  preview:'border-radius:6px'},
+  ];
+  let shapeHtml = shapes.map(s => `
+    <div class="dock-app-item" style="flex:1;align-items:center" onclick="set_icon_shape('${s.id}')">
+      <div style="width:46px;height:46px;background:#283593;display:flex;align-items:center;justify-content:center;font-size:22px;${s.preview};${cur_icon_shape===s.id?'box-shadow:0 0 0 2px #fff':''}">⚙️</div>
+      <div class="dai-label" style="${cur_icon_shape===s.id?'color:#fff':''}">${s.label}${cur_icon_shape===s.id?' ✓':''}</div>
+    </div>`).join('');
+
+  return `<div style="display:flex;flex-direction:column;gap:14px">
+    <div class="dock-label">Icon Shape</div>
+    <div style="display:flex;gap:10px">${shapeHtml}</div>
+    <div class="dock-label">Grid Columns</div>
+    <div style="display:flex;gap:8px">
+      ${[3,4,5].map(n => `<div class="dock-style-btn${document.getElementById('grid')?.style.gridTemplateColumns?.includes(n+',')?' active':''}" onclick="set_grid_cols(${n})">${n} cols</div>`).join('')}
+    </div>
+    <div class="dock-label" style="margin-top:6px">Icon size: drag icons on homescreen to reorder</div>
+    <div style="background:#1e1e1e;border-radius:10px;padding:12px;font-size:12px;color:rgba(255,255,255,.4);line-height:1.6">
+      💡 <b style="color:rgba(255,255,255,.6)">Tip:</b> Long-press any app icon on the homescreen (hold ~0.4s) to drag and reorder it in the grid.
+    </div>
+  </div>`;
+}
+
+// Build the wallpaper grid inside the colors tab
+function build_cp_wp_grid(){
+  const g = document.getElementById('cp-wp-grid'); if(!g) return;
+  g.innerHTML = '';
+  WPS.forEach(wp => {
+    const d = document.createElement('div');
+    d.className = 'wp-thumb' + (cur_wp && cur_wp.id===wp.id ? ' active' : '');
+    d.innerHTML = `<div class="wp-thumb-inner" style="background:${wp.bg}"></div>`;
+    d.addEventListener('click', async () => { await apply_wp(wp); build_cp_wp_grid(); toast('Wallpaper applied'); });
+    g.appendChild(d);
+  });
+}
+
+function set_theme(id){
+  apply_theme(id);
+  save_theme_prefs();
+  render_cp('colors');
+  setTimeout(build_cp_wp_grid, 10);
+}
+
+function set_dock_style(id){
+  apply_dock_style(id);
+  save_theme_prefs();
+  render_cp('dock');
+}
+
+function set_icon_shape(id){
+  apply_icon_shape(id);
+  save_theme_prefs();
+  render_cp('icons');
+}
+
+let gridColsSetting = 4;
+function set_grid_cols(n){
+  gridColsSetting = n;
+  document.getElementById('grid').style.gridTemplateColumns = `repeat(${n},1fr)`;
+  render_cp('icons');
+}
+
+function toggle_dock_app(id){
+  if(dockSlots.includes(id)){
+    // Remove it
+    dockSlots = dockSlots.filter(x => x !== id);
+  } else if(dockSlots.length < 4){
+    dockSlots.push(id);
+  } else {
+    toast('Dock is full (max 4)'); return;
+  }
+  render_dock();
+  save_layout();
+  render_cp('dock');
+}
+
+function remove_dock_slot(idx){
+  dockSlots.splice(idx, 1);
+  render_dock();
+  save_layout();
+  render_cp('dock');
+}
+
+// Intercept set_render_screen to also build wp grid
+const _orig_set_render = typeof set_render_screen !== 'undefined' ? set_render_screen : null;
+
+
+async function main(){
+  await init_db();
+  await load_settings();
+  await load_layout();
+  await load_theme_prefs();
+  const saved = await db_get('store','wallpaper').catch(()=>null);
+  if(saved && saved.id) {
+    apply_wp(saved);
+  }
+  await boot_kernel();
+  build_home();
+  tp('Axiom OS · WASM Kernel Shell','t-ok');
+  tp('type help for commands','t-dim');
+  tp('');
+  await delay(2800);
+  const b=document.getElementById('boot');
+  b.style.transition='opacity .5s'; b.style.opacity='0';
+  setTimeout(()=>b.style.display='none',600);
+}
+
+function delay(ms){ return new Promise(r=>setTimeout(r,ms)); }
+main();
+</script>
+</body>
+</html>
